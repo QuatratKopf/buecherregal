@@ -140,7 +140,7 @@ button.sp:hover,button.sp:focus-visible{transform:translateY(-8px)}
 .fl{animation:fl 3.2s ease-in-out infinite;transform-origin:50% 60%}
 .fl2{animation-delay:-1.3s}
 @keyframes fl{0%,100%{opacity:1}40%{opacity:.82}55%{opacity:.95}70%{opacity:.78}}
-.emptyrow{margin:auto;align-self:center;color:#e6d3ad99;font:italic 500 20px "Cormorant Garamond",serif;text-align:center;padding:0 10px}
+.row{position:relative}.emptyrow{position:absolute;inset:0;display:grid;place-items:center;margin:0;pointer-events:none;z-index:1;color:#e6d3ad99;font:italic 500 20px "Cormorant Garamond",serif;text-align:center;padding:0 10px}
 .unit .row{height:104px;gap:1px;padding:0 6px;overflow:hidden}
 .unit .row .sp .in{display:none}.unit .row .sp::before,.unit .row .sp::after{display:none}
 .unit .ivy{margin-bottom:-16px}
@@ -149,7 +149,8 @@ button.sp:hover,button.sp:focus-visible{transform:translateY(-8px)}
 .newcase .plus{position:absolute;inset:0;display:grid;place-items:center;font:600 72px/1 'Cormorant Garamond',serif;color:#d6a84999;z-index:2}
 .hgrid{display:grid;grid-template-columns:1fr;gap:24px clamp(20px,4vw,60px);align-items:end;max-width:1240px;margin:0 auto;padding-top:clamp(24px,4vw,48px)}
 .hgrid h1{font-size:clamp(40px,5.6vw,64px);color:#f6e8c8;text-shadow:0 2px 20px #0008}
-.hgrid p{color:#dccbab;font-size:18px;max-width:46ch;margin:10px 0 0}
+.hgrid p{color:#dccbab;font-size:18px;max-width:46ch;margin:10px auto 0}
+.hgrid{text-align:center;justify-items:center}.htot{justify-content:center}
 .htot{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
 .htot div{padding:10px 16px;border-radius:4px;background:var(--noise),var(--plaque);color:#3a2c1a;box-shadow:0 8px 16px #0006,inset 0 0 0 3px var(--plaque),inset 0 0 0 4px #b98f3f88;text-align:center;min-width:104px}
 .htot b{display:block;font:700 34px/1 "Cormorant Garamond",serif}.htot span{font-size:13px;color:#77654b}
