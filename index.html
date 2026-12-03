@@ -317,7 +317,10 @@ function cluster(){if(clVer===dataVer)return;clVer=dataVer;CL=new Map();const re
     CL.set(b.id,c.id)}}
 const key=b=>{cluster();return CL.get(b.id)||'x'+b.id};
 const okc=c=>/^#[0-9a-f]{6}$/i.test(c||'');
-const okid=c=>/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(c||'')||/^https:\/\/covers\.openlibrary\.org\/b\/id\/\d+-[SML]\.jpg$/.test(c||'')||/^https:\/\/books\.google\.com\/books\/(publisher\/)?content\?[A-Za-z0-9=&_\-]+$/.test(c||'');
+const okid=c=>/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(c||'')||/^https:\/\/covers\.openlibrary\.org\/b\/id\/\d+-[SML]\.jpg$/.test(c||'')||/^https:\/\/books\.google\.com\/books\/(publisher\/)?content\?[A-Za-z0-9=&_\-]+$/.test(c||'')||/^https:\/\/portal\.dnb\.de\/opac\/mvb\/cover\?isbn=\d{13}$/.test(c||'');
+const dnbCover=i=>'https://portal.dnb.de/opac/mvb/cover?isbn='+i;
+const spiceOf=t=>{const m=/spice[\s-]*level\s*:?\s*(\d)\s*(von|\/|of)\s*5/i.exec(t||'');return m?Math.min(5,+m[1]):0};
+const noSpice=t=>String(t||'').replace(/\n?\s*spice[\s-]*level\s*:?\s*\d\s*(von|\/|of)\s*5\.?\s*/ig,'\n').trim();
 async function getJson(u){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),7000);try{const r=await fetch(u,{signal:ctl.signal});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(t)}}
 async function findCovers(title,author){
   const tn=nt(title),last=nt(String(author||'').trim().split(/\s+/).pop()),out=[],seen=new Set();let bestD=-1;lastDesc='';
@@ -337,6 +340,8 @@ async function findCovers(title,author){
   for(const d of (j&&j.docs)||[]){if(!d.cover_i||!authOk(d.author_name))continue;const ts=tScore(d.title||'');if(ts)add('https://covers.openlibrary.org/b/id/'+(+d.cover_i)+'-L.jpg',ts+(last?1:0)-.2)}
   if(!lastDesc){const d=((j&&j.docs)||[]).find(d=>d.key&&authOk(d.author_name)&&tScore(d.title||''));
     if(d&&/^\/works\/OL\w+$/.test(d.key)){const w=await getJson('https://openlibrary.org'+d.key+'.json');const ds=w&&(typeof w.description==='string'?w.description:w.description&&w.description.value);if(ds&&isDe(cleanDesc(ds)))lastDesc=cleanDesc(ds)}}
+  if(!lastDesc||!out.length){const dn=await getJson('/.netlify/functions/isbn?t='+encodeURIComponent(title)+'&a='+encodeURIComponent(author||''));
+    if(dn&&dn.found&&tScore(dn.title)&&authOk([dn.author])){if(!lastDesc&&dn.blurb)lastDesc=noSpice(cleanDesc(dn.blurb));if(dn.isbn)add(dnbCover(dn.isbn),.5)}}
   return out.sort((a,b)=>b.score-a.score).map(x=>x.url).slice(0,8)}
 async function findCover(title,author){return (await findCovers(title,author))[0]||''}
 async function findInfo(title,author){const l=await findCovers(title,author);return{cover:l[0]||'',desc:lastDesc}}
@@ -677,17 +682,21 @@ function genreFrom(cats,t){const x=(cats||[]).join(' ').toLowerCase()+' '+String
   if(/fantasy/.test(x)&&/romance|love|liebe/.test(x))return'romantasy';if(/fantasy/.test(x))return'fantasy';if(/science fiction|sci-fi/.test(x))return'scifi';if(/horror/.test(x))return'horror';
   if(/thriller|crime|mystery|detective|krimi|suspense/.test(x))return'krimi';if(/juvenile|young adult|jugend|kinder/.test(x))return'jugend';if(/romance|liebesroman/.test(x))return'romance';
   if(/classic|klassiker/.test(x))return'klassiker';if(/biography|history|science|business|cooking|self-help|psychology|philosophy|nonfiction|sachbuch|health|travel|religion|education/.test(x))return'sachbuch';return''}
-async function byIsbn(raw){const isbn=toIsbn13(raw),r={isbn,title:'',author:'',cover:'',desc:'',genre:''};
+async function byIsbn(raw){const isbn=toIsbn13(raw),r={isbn,title:'',author:'',cover:'',desc:'',genre:'',spice:0};
+  const dn=await getJson('/.netlify/functions/isbn?isbn='+isbn);
+  if(dn&&dn.found){r.title=dn.title;r.author=dn.author;if(dn.blurb){r.spice=spiceOf(dn.blurb);r.desc=noSpice(dn.blurb)}}
   const j=await getJson('https://www.googleapis.com/books/v1/volumes?q=isbn:'+isbn);
   const v=(j&&j.items||[]).map(i=>i.volumeInfo||{}).find(v=>v.title);
-  if(v){r.title=v.title;r.author=(v.authors||[]).join(', ');r.genre=genreFrom(v.categories,v.title);
+  if(v){if(!r.title)r.title=v.title;if(!r.author)r.author=(v.authors||[]).join(', ');r.genre=genreFrom(v.categories,v.title);
     const l=v.imageLinks;if(l){const c=String(l.thumbnail||l.smallThumbnail).replace(/^http:/,'https:').replace(/&edge=curl/,'').replace(/zoom=\d/,'zoom=1');if(okid(c))r.cover=c}
-    if(v.description){const d=cleanDesc(v.description);if(isDe(d))r.desc=d}}
+    if(v.description&&!r.desc){const d=cleanDesc(v.description);if(isDe(d))r.desc=d}}
   if(!r.title||!r.cover){const o=await getJson('https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=ISBN:'+isbn),d=o&&o['ISBN:'+isbn];
     if(d){if(!r.title)r.title=String(d.title||'');if(!r.author)r.author=(d.authors||[]).map(a=>a.name).join(', ');
       if(!r.genre)r.genre=genreFrom((d.subjects||[]).map(x=>x.name),d.title);
       const m=/\/b\/id\/(\d+)-/.exec((d.cover&&(d.cover.large||d.cover.medium))||'');if(!r.cover&&m)r.cover='https://covers.openlibrary.org/b/id/'+m[1]+'-L.jpg'}}
-  if(r.title&&(!r.cover||!r.desc)){const l=await findCovers(r.title,r.author.split(',')[0]);if(!r.cover&&l[0])r.cover=l[0];if(!r.desc&&lastDesc)r.desc=lastDesc}
+  if(!r.cover&&r.title)r.cover=dnbCover(isbn);
+  if(r.title&&!r.desc){await findCovers(r.title,r.author.split(',')[0]);if(lastDesc)r.desc=lastDesc}
+  if(!r.genre&&r.spice)r.genre='romantasy';
   return r}
 let scanLib=null;
 function loadScanLib(){return scanLib||(scanLib=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';sc.onload=()=>ok(window.Html5Qrcode);sc.onerror=()=>{scanLib=null;no()};document.head.appendChild(sc)}))}
@@ -728,6 +737,7 @@ function editBook(id,owner,autoScan){
   const fill=async raw=>{if(!isbnOk(raw))return toast('Das ist keine gültige ISBN.');fe.isbn.value=toIsbn13(raw);busy=true;toast('Suche Buch …');const r=await byIsbn(raw);busy=false;
     if(!r.title)return toast('Zu dieser ISBN wurde nichts gefunden – trag Titel und Autor bitte selbst ein.');
     fe.title.value=r.title;fe.author.value=r.author;if(r.genre&&GEN[r.genre])fe.genre.value=r.genre;if(r.desc)fe.blurb.value=r.desc;
+    if(r.spice){const g=$('#bf [data-r="spice"]');if(g&&!+g.dataset.v){g.dataset.v=r.spice;g.querySelectorAll('svg').forEach((x,i)=>x.classList.toggle('off',i>=r.spice))}}
     if(r.cover){coverId=r.cover;manual=true;removed=false}redraw();thl&&thl();toast('Gefunden: '+r.title)};
   $('#scan').onclick=async()=>{const c=await scanIsbn();if(c)fill(c)};
   $('#isbngo').onclick=()=>fill(fe.isbn.value);fe.isbn.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();fill(fe.isbn.value)}});
