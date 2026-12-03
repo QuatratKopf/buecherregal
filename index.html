@@ -265,6 +265,7 @@ body.dragmode{user-select:none;cursor:grabbing}body.dragmode *{cursor:grabbing!i
 .sw.petsw svg{width:104px;height:auto}.nopet{font:600 30px/52px Karla,sans-serif;opacity:.5}.dk .ivy{margin:0}
 .up label.btn{display:inline-flex;align-items:center}
 .up input{position:absolute;width:1px;height:1px;opacity:0}
+.picks{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.picks:empty{display:none}.picks button{padding:0;border:2px solid transparent;border-radius:4px;background:none;cursor:pointer;width:48px;height:72px;overflow:hidden}.picks button[aria-pressed=true]{border-color:var(--brass)}.picks img{width:100%;height:100%;object-fit:cover;display:block}
 .hint{font-size:13px;color:var(--muted);font-weight:400}
 .row2{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;margin-top:20px}
 .dlg .btn.ghost{background:transparent;color:var(--pink);border-color:var(--line)}
@@ -307,13 +308,20 @@ const key=b=>{cluster();return CL.get(b.id)||'x'+b.id};
 const okc=c=>/^#[0-9a-f]{6}$/i.test(c||'');
 const okid=c=>/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(c||'')||/^https:\/\/covers\.openlibrary\.org\/b\/id\/\d+-[SML]\.jpg$/.test(c||'')||/^https:\/\/books\.google\.com\/books\/(publisher\/)?content\?[A-Za-z0-9=&_\-]+$/.test(c||'');
 async function getJson(u){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),7000);try{const r=await fetch(u,{signal:ctl.signal});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(t)}}
-async function findCover(title,author){
-  const q='intitle:'+title+(author?' inauthor:'+author:'');
-  for(const u of ['https://www.googleapis.com/books/v1/volumes?maxResults=8&printType=books&q='+encodeURIComponent(q),'https://www.googleapis.com/books/v1/volumes?maxResults=8&printType=books&q='+encodeURIComponent(title+' '+(author||''))]){
-    const j=await getJson(u);const it=(j&&j.items||[]).find(x=>x.volumeInfo&&x.volumeInfo.imageLinks&&(x.volumeInfo.imageLinks.thumbnail||x.volumeInfo.imageLinks.smallThumbnail));
-    if(it){const l=it.volumeInfo.imageLinks;let c=String(l.thumbnail||l.smallThumbnail).replace(/^http:/,'https:').replace(/&edge=curl/,'').replace(/zoom=\d/,'zoom=1');if(okid(c))return c}}
-  const j=await getJson('https://openlibrary.org/search.json?limit=5&fields=cover_i&title='+encodeURIComponent(title)+(author?'&author='+encodeURIComponent(author):''));
-  const d=(j&&j.docs||[]).find(x=>x.cover_i);return d?'https://covers.openlibrary.org/b/id/'+(+d.cover_i)+'-L.jpg':''}
+async function findCovers(title,author){
+  const tn=nt(title),last=nt(String(author||'').trim().split(/\s+/).pop()),out=[],seen=new Set();
+  const authOk=list=>!last||(list||[]).some(a=>{const n=nt(a);return n.includes(last)||lev(nt(String(a).trim().split(/\s+/).pop()),last,2)<=2});
+  const tScore=t=>{const n=nt(t);if(!n)return 0;if(n===tn)return 3;if(n.startsWith(tn)||tn.startsWith(n))return 2;return lev(n,tn,Math.max(2,Math.floor(tn.length*.25)))<=Math.max(2,Math.floor(tn.length*.25))?1.5:(n.includes(tn)||tn.includes(n))?1:0};
+  const add=(url,score)=>{if(url&&okid(url)&&!seen.has(url)){seen.add(url);out.push({url,score})}};
+  const qs=['intitle:'+title+(author?' inauthor:'+author:''),title+' '+(author||'')];
+  for(const q of qs){const j=await getJson('https://www.googleapis.com/books/v1/volumes?maxResults=20&printType=books&q='+encodeURIComponent(q));
+    for(const it of (j&&j.items)||[]){const v=it.volumeInfo||{},l=v.imageLinks;if(!l)continue;if(!authOk(v.authors))continue;const ts=tScore(v.title||'');if(!ts)continue;
+      add(String(l.thumbnail||l.smallThumbnail).replace(/^http:/,'https:').replace(/&edge=curl/,'').replace(/zoom=\d/,'zoom=1'),ts+(last?1:0)+(v.language==='de'?.3:0))}
+    if(out.length>=6)break}
+  const j=await getJson('https://openlibrary.org/search.json?limit=10&fields=cover_i,title,author_name&title='+encodeURIComponent(title)+(author?'&author='+encodeURIComponent(author):''));
+  for(const d of (j&&j.docs)||[]){if(!d.cover_i||!authOk(d.author_name))continue;const ts=tScore(d.title||'');if(ts)add('https://covers.openlibrary.org/b/id/'+(+d.cover_i)+'-L.jpg',ts+(last?1:0)-.2)}
+  return out.sort((a,b)=>b.score-a.score).map(x=>x.url).slice(0,8)}
+async function findCover(title,author){return (await findCovers(title,author))[0]||''}
 const tried=new Set();
 const GEN={
  fantasy:{n:'Fantasy',p:['#1f3a2e','#183041','#2c4a3a','#24304a','#3a2f4d'],l:'#e0bd6e',d:'#5a3c14'},
@@ -649,7 +657,7 @@ function editBook(id,owner){
   const rate=(n,ic,name,lbl)=>`<div class="rate" data-r="${name}" data-v="${n}" role="group" aria-label="${lbl}">${[1,2,3,4,5].map(i=>`<button type="button" data-v="${i}" aria-label="${i} ${lbl}"><svg viewBox="0 0 24 24" class="${i<=n?'':'off'}" aria-hidden="true">${ic}</svg></button>`).join('')}</div>`;
   openDlg(`<form id="bf"><div class="vg"><div><div id="cvbox">${cover(b)}</div>
    <div class="f">Cover<div class="up"><button type="button" class="btn small ghost" id="cvs">Cover suchen</button><label class="btn small ghost" tabindex="0">Foto wählen<input type="file" id="cvf" accept="image/png,image/jpeg,image/webp,image/gif"></label>${okid(b.cover)?'<button type="button" class="btn small ghost" id="cvx">Entfernen</button>':''}</div>
-   <span class="hint">Das Cover wird beim Speichern automatisch gesucht. Findet sich keins, kannst du ein Foto wählen – sonst wird ein Einband gestaltet.</span></div></div>
+   <div class="picks" id="picks"></div><span class="hint">Das Cover wird beim Speichern automatisch gesucht – mit Autor wird es genauer. Findet sich keins, kannst du ein Foto wählen – sonst wird ein Einband gestaltet.</span></div></div>
    <div><h2>${id?'Buch bearbeiten':'Neues Buch'}</h2><p class="by">Regal von ${esc(P[b.owner]?.name||'')}</p>
    <label class="f">Titel<input name="title" required maxlength="160" value="${esc(b.title)}"></label>
    <label class="f">Autor:in<input name="author" maxlength="120" value="${esc(b.author)}"></label>
@@ -672,11 +680,17 @@ function editBook(id,owner){
     catch(e){toast('Das Cover konnte nicht verwendet werden.')}busy=false}}
   let manual=false,removed=false;
   const x=$('#cvx');if(x)x.onclick=()=>{coverId='';removed=true;x.remove();redraw()};
-  $('#cvs').onclick=async()=>{if(!fe.title.value.trim())return toast('Bitte zuerst den Titel eintragen.');busy=true;toast('Suche Cover …');const u=await findCover(fe.title.value.trim(),fe.author.value.trim());busy=false;if(u){coverId=u;removed=false;redraw();toast('Cover gefunden')}else toast('Kein Cover gefunden – du kannst ein Foto wählen.')};
+  $('#cvs').onclick=async()=>{if(!fe.title.value.trim())return toast('Bitte zuerst den Titel eintragen.');busy=true;toast('Suche Cover …');const us=await findCovers(fe.title.value.trim(),fe.author.value.trim());busy=false;
+    const pk=$('#picks');if(!us.length){pk.innerHTML='';return toast('Kein passendes Cover gefunden – du kannst ein Foto wählen.')}
+    pk.innerHTML=us.map(u=>`<button type="button" data-pick="${esc(u)}" aria-label="Dieses Cover wählen"><img src="${esc(u)}" alt=""></button>`).join('');
+    pk.querySelectorAll('[data-pick]').forEach(bt=>bt.onclick=()=>{coverId=bt.dataset.pick;manual=true;removed=false;pk.querySelectorAll('[data-pick]').forEach(x=>x.setAttribute('aria-pressed',x===bt));redraw()});
+    pk.querySelectorAll('img').forEach(im=>im.onerror=()=>im.parentElement.remove());
+    toast(us.length>1?'Tippe das richtige Cover an':'Cover gefunden');if(!coverId||!manual){coverId=us[0];redraw()}};
   form.onsubmit=async e=>{e.preventDefault();if(busy)return toast('Einen Moment, das Cover lädt noch …');const fd=new FormData(form);const g=n=>+$('#bf [data-r="'+n+'"]').dataset.v;
     const nb={title:String(fd.get('title')).trim(),author:String(fd.get('author')).trim(),genre:GEN[fd.get('genre')]?fd.get('genre'):'roman',status:fd.get('status'),readAt:/^\d{4}-\d{2}-\d{2}$/.test(fd.get('readAt')||'')&&fd.get('status')==='gelesen'?fd.get('readAt'):'',stars:g('stars'),spice:g('spice'),note:String(fd.get('note')).trim(),color:$('#bf [data-sw]').dataset.sw,cover:coverId,owner:b.owner,added:b.added||Date.now()};
     if(!nb.title)return;const nid=id||uid();
-    if(!nb.cover&&!removed){toast('Suche Cover …');nb.cover=await findCover(nb.title,nb.author)}
+    const changed=id&&(nt(nb.title)!==nt(b.title)||nt(nb.author)!==nt(b.author));
+    if(!removed&&(!nb.cover||(changed&&!manual&&!/^data:/.test(nb.cover)))){toast('Suche Cover …');const nc=await findCover(nb.title,nb.author);if(nc||!nb.cover)nb.cover=nc}
     if(removed)nb.noAuto=true;
     if(await put('books/'+nid,nb)){closeDlg();toast(id?'Gespeichert':'Ins Regal gestellt')}};
   const d=$('#bf [data-delb]');if(d)d.onclick=async()=>{if(d.dataset.sure){closeDlg();await del('books/'+id);toast('Buch entfernt')}else{d.dataset.sure=1;d.textContent='Wirklich entfernen?'}};
