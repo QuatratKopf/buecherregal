@@ -675,8 +675,8 @@ function editBook(id,owner){
   const b=id?{...B[id]}:{title:'',author:'',genre:'roman',status:'ungelesen',stars:0,spice:0,note:'',color:'',cover:'',owner};cur=b;
   const rate=(n,ic,name,lbl)=>`<div class="rate" data-r="${name}" data-v="${n}" role="group" aria-label="${lbl}">${[1,2,3,4,5].map(i=>`<button type="button" data-v="${i}" aria-label="${i} ${lbl}"><svg viewBox="0 0 24 24" class="${i<=n?'':'off'}" aria-hidden="true">${ic}</svg></button>`).join('')}</div>`;
   openDlg(`<form id="bf"><div class="vg"><div><div id="cvbox">${cover(b)}</div>
-   <div class="f">Cover<div class="up"><button type="button" class="btn small ghost" id="cvs">Cover suchen</button><label class="btn small ghost" tabindex="0">Foto wählen<input type="file" id="cvf" accept="image/png,image/jpeg,image/webp,image/gif"></label>${okid(b.cover)?'<button type="button" class="btn small ghost" id="cvx">Entfernen</button>':''}</div>
-   <div class="picks" id="picks"></div><span class="hint">Das Cover wird beim Speichern automatisch gesucht – mit Autor wird es genauer. Findet sich keins, kannst du ein Foto wählen – sonst wird ein Einband gestaltet.</span></div></div>
+   <div class="f">Cover<div class="up"><button type="button" class="btn small ghost" id="cvs">Cover suchen</button>${okid(b.cover)?'<button type="button" class="btn small ghost" id="cvx">Entfernen</button>':''}</div>
+   <div class="picks" id="picks"></div></div></div>
    <div><h2>${id?'Buch bearbeiten':'Neues Buch'}</h2><p class="by">Regal von ${esc(P[b.owner]?.name||'')}</p>
    <label class="f">Titel<input name="title" required maxlength="160" value="${esc(b.title)}"></label>
    <label class="f">Autor:in<input name="author" maxlength="120" value="${esc(b.author)}"></label>
