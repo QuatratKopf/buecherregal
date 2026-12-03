@@ -53,13 +53,14 @@ const FIREBASE_CONFIG = {
 .top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;padding:12px max(4vw,14px);background:#1e261c;border-bottom:1px solid #d6a84944;box-shadow:0 6px 20px #0006}
 .brand{all:unset;cursor:pointer;font:600 26px/1 "Cormorant Garamond",serif;color:#f1d58e;display:flex;gap:10px;align-items:center}
 .brand svg{width:26px;height:26px}
-.me{display:flex;gap:8px;align-items:center;font-size:14px;color:#ddd0b2}
+.me[hidden]{display:none}.me{display:flex;gap:8px;align-items:center;font-size:14px;color:#ddd0b2}
 .me select{min-height:40px;border-radius:6px;border:1px solid #d6a84970;background:#00000040;color:var(--on);padding:0 10px;font-size:16px}
 .me option{color:#222}
 .note{margin:0 auto;max-width:1240px;padding:10px 16px;border-radius:8px;background:#00000040;color:#ead9b4;font-size:14px}
 </style>
 <header class="top">
   <button class="brand" data-go="" aria-label="Startseite"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M17 3a10 10 0 1 0 6 16A8 8 0 1 1 17 3z" fill="url(#gGold)"/></svg>Unser Bücherregal</button>
+  <label class="me" id="mewrap" hidden>Ich bin <select id="me"></select></label>
 </header>
 <div id="status" class="band" style="padding-block:10px 0" hidden><p class="note" id="statusText"></p></div>
 
@@ -458,6 +459,10 @@ function miniRows(bs,seed,dl){
 function render(){
   const a=document.activeElement,focusQ=a&&a.id==='q',pos=focusQ?a.selectionStart:0,sy=scrollY;
   if(me&&!P[me]&&loaded>=2)me='';
+  const sel=$('#me'),ps=Object.values(P).sort((x,y)=>String(x.name).localeCompare(String(y.name)));
+  $('#mewrap').hidden=!ps.length;
+  sel.innerHTML=(me&&P[me]?'':'<option value="" disabled selected hidden>Bitte wählen</option>')+ps.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  if(me&&P[me])sel.value=me;
   const pid=pidNow();
   if(pid&&P[pid])profile(pid);else home();
   if(focusQ){const i=$('#q');if(i){i.focus({preventScroll:true});i.setSelectionRange(pos,pos)}}
@@ -672,6 +677,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden)cl
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeDlg()});
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;const p=pidNow();if(p)shelves(p)}});
 document.addEventListener('change',e=>{if(e.target.id==='sort'){sort=e.target.value;const p=pidNow();if(p)shelves(p)}if(e.target.id==='gf'){gf=e.target.value;const p=pidNow();if(p)profile(p)}});
+$('#me').addEventListener('change',e=>{if(e.target.value)setMe(e.target.value)});
 addEventListener('hashchange',render);
 
 /* Start */
