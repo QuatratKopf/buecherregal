@@ -324,22 +324,22 @@ async function findCovers(title,author){
   const qs=['intitle:'+title+(author?' inauthor:'+author:''),title+' '+(author||'')];
   for(const q of qs){const j=await getJson('https://www.googleapis.com/books/v1/volumes?maxResults=20&printType=books&q='+encodeURIComponent(q));
     for(const it of (j&&j.items)||[]){const v=it.volumeInfo||{},l=v.imageLinks;if(!authOk(v.authors))continue;const ts=tScore(v.title||'');if(!ts)continue;
-      if(v.description){const ds=ts+(v.language==='de'?.5:0)+Math.min(.5,String(v.description).length/2000);if(ds>bestD){bestD=ds;lastDesc=cleanDesc(v.description)}}
+      if(v.description&&(v.language==='de'||isDe(cleanDesc(v.description)))){const ds=ts+(v.language==='de'?.5:0)+Math.min(.5,String(v.description).length/2000);if(ds>bestD){bestD=ds;lastDesc=cleanDesc(v.description)}}
       if(!l)continue;
       add(String(l.thumbnail||l.smallThumbnail).replace(/^http:/,'https:').replace(/&edge=curl/,'').replace(/zoom=\d/,'zoom=1'),ts+(last?1:0)+(v.language==='de'?.3:0))}
     if(out.length>=6)break}
-  const isDe=t=>/\b(der|die|das|und|nicht|sie|ein|eine|ist|mit)\b/i.test(t||'');
   if(!lastDesc||!isDe(lastDesc)){const jd=await getJson('https://www.googleapis.com/books/v1/volumes?maxResults=20&printType=books&langRestrict=de&q='+encodeURIComponent('intitle:'+title+(author?' inauthor:'+author:'')));
-    for(const it of (jd&&jd.items)||[]){const v=it.volumeInfo||{};if(!v.description||!authOk(v.authors))continue;const ts=tScore(v.title||'');if(ts){lastDesc=cleanDesc(v.description);break}}}
+    for(const it of (jd&&jd.items)||[]){const v=it.volumeInfo||{};if(!v.description||!authOk(v.authors))continue;const ts=tScore(v.title||''),cd=cleanDesc(v.description);if(ts&&isDe(cd)){lastDesc=cd;break}}}
   const j=await getJson('https://openlibrary.org/search.json?limit=10&fields=key,cover_i,title,author_name&title='+encodeURIComponent(title)+(author?'&author='+encodeURIComponent(author):''));
   for(const d of (j&&j.docs)||[]){if(!d.cover_i||!authOk(d.author_name))continue;const ts=tScore(d.title||'');if(ts)add('https://covers.openlibrary.org/b/id/'+(+d.cover_i)+'-L.jpg',ts+(last?1:0)-.2)}
   if(!lastDesc){const d=((j&&j.docs)||[]).find(d=>d.key&&authOk(d.author_name)&&tScore(d.title||''));
-    if(d&&/^\/works\/OL\w+$/.test(d.key)){const w=await getJson('https://openlibrary.org'+d.key+'.json');const ds=w&&(typeof w.description==='string'?w.description:w.description&&w.description.value);if(ds)lastDesc=cleanDesc(ds)}}
+    if(d&&/^\/works\/OL\w+$/.test(d.key)){const w=await getJson('https://openlibrary.org'+d.key+'.json');const ds=w&&(typeof w.description==='string'?w.description:w.description&&w.description.value);if(ds&&isDe(cleanDesc(ds)))lastDesc=cleanDesc(ds)}}
   return out.sort((a,b)=>b.score-a.score).map(x=>x.url).slice(0,8)}
 async function findCover(title,author){return (await findCovers(title,author))[0]||''}
 async function findInfo(title,author){const l=await findCovers(title,author);return{cover:l[0]||'',desc:lastDesc}}
 const cleanDesc=t=>{const x=document.createElement('textarea');x.innerHTML=String(t||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/p>/gi,'\n\n').replace(/<[^>]*>/g,'');return x.value.replace(/\n{3,}/g,'\n\n').trim().slice(0,3000)};
 let lastDesc='';
+const isDe=t=>{const w=String(t||'').toLowerCase().match(/[a-zäöüß]+/g)||[];const de=w.filter(x=>/^(der|die|das|und|ist|nicht|sie|ein|eine|einen|mit|auf|sich|den|dem|zu|von|für|wird|ihr|ihre|auch|als|wie|nach|aber|doch|noch|seine|sein|wenn|dass|über|bei|aus|um|nur|kann)$/.test(x)).length,en=w.filter(x=>/^(the|and|is|of|to|her|his|with|for|that|she|he|this|from|but|they|their|when|into|has|was|are)$/.test(x)).length;return de>=3&&de>en*1.2};
 const tried=new Set();
 const GEN={
  fantasy:{n:'Fantasy',p:['#1f3a2e','#183041','#2c4a3a','#24304a','#3a2f4d'],l:'#e0bd6e',d:'#5a3c14'},
@@ -660,7 +660,7 @@ function viewBook(id){
    <div class="row2"><div class="acts">${canCopy?`<button class="btn small" data-copy="ungelesen">Hab ich auch</button><button class="btn small ghost" data-copy="wunsch">Auf meine Wunschliste</button>`:''}</div>
    <div class="acts"><button class="btn small ghost" data-act="close">Schließen</button><button class="btn small" data-edit="${esc(b.id)}">Bearbeiten</button></div></div>`);
   $('#dlg').dataset.id=id;
-  if(((!okid(b.cover)&&!b.noAuto)||!b.blurb)&&!tried.has(id)){tried.add(id);findInfo(b.title,b.author).then(inf=>{const bb=B[id];if(!bb)return;const upd={};if(inf.cover&&!okid(bb.cover)&&!bb.noAuto)upd.cover=inf.cover;if(inf.desc&&!bb.blurb)upd.blurb=inf.desc;if(!Object.keys(upd).length)return;const {id:_,...rest}=bb;put('books/'+id,{...rest,...upd});if($('#dlg').dataset.id===id&&!$('#ov').hidden&&!$('#bf')){const t=$('#dlg .flip')?.classList.contains('turned');const w=$('#dlg .flip')?.parentElement;if(w){w.innerHTML=book3d({...bb,...upd});if(t){$('#dlg .flip').classList.add('turned')}}}})}
+  if(((!okid(b.cover)&&!b.noAuto)||!b.blurb||!isDe(b.blurb))&&!tried.has(id)){tried.add(id);findInfo(b.title,b.author).then(inf=>{const bb=B[id];if(!bb)return;const upd={};if(inf.cover&&!okid(bb.cover)&&!bb.noAuto)upd.cover=inf.cover;if(inf.desc&&(!bb.blurb||!isDe(bb.blurb)))upd.blurb=inf.desc;if(!Object.keys(upd).length)return;const {id:_,...rest}=bb;put('books/'+id,{...rest,...upd});if($('#dlg').dataset.id===id&&!$('#ov').hidden&&!$('#bf')){const t=$('#dlg .flip')?.classList.contains('turned');const w=$('#dlg .flip')?.parentElement;if(w){w.innerHTML=book3d({...bb,...upd});if(t){$('#dlg .flip').classList.add('turned')}}}})}
 }
 async function shrink(file){
   const img=await createImageBitmap(file);const s=Math.min(1,420/Math.max(img.width,img.height));
@@ -698,7 +698,7 @@ function editBook(id,owner){
     catch(e){toast('Das Cover konnte nicht verwendet werden.')}busy=false}}
   let manual=false,removed=false;
   const x=$('#cvx');if(x)x.onclick=()=>{coverId='';removed=true;x.remove();redraw()};
-  $('#cvs').onclick=async()=>{if(!fe.title.value.trim())return toast('Bitte zuerst den Titel eintragen.');busy=true;toast('Suche Cover …');const us=await findCovers(fe.title.value.trim(),fe.author.value.trim());busy=false;if(lastDesc&&!fe.blurb.value.trim())fe.blurb.value=lastDesc;
+  $('#cvs').onclick=async()=>{if(!fe.title.value.trim())return toast('Bitte zuerst den Titel eintragen.');busy=true;toast('Suche Cover …');const us=await findCovers(fe.title.value.trim(),fe.author.value.trim());busy=false;if(lastDesc&&(!fe.blurb.value.trim()||!isDe(fe.blurb.value)))fe.blurb.value=lastDesc;
     const pk=$('#picks');if(!us.length){pk.innerHTML='';return toast('Kein passendes Cover gefunden – du kannst ein Foto wählen.')}
     pk.innerHTML=us.map(u=>`<button type="button" data-pick="${esc(u)}" aria-label="Dieses Cover wählen"><img src="${esc(u)}" alt=""></button>`).join('');
     pk.querySelectorAll('[data-pick]').forEach(bt=>bt.onclick=()=>{coverId=bt.dataset.pick;manual=true;removed=false;pk.querySelectorAll('[data-pick]').forEach(x=>x.setAttribute('aria-pressed',x===bt));redraw()});
@@ -708,8 +708,8 @@ function editBook(id,owner){
     const nb={title:String(fd.get('title')).trim(),author:String(fd.get('author')).trim(),genre:GEN[fd.get('genre')]?fd.get('genre'):'roman',status:fd.get('status'),readAt:/^\d{4}-\d{2}-\d{2}$/.test(fd.get('readAt')||'')&&fd.get('status')==='gelesen'?fd.get('readAt'):'',stars:g('stars'),spice:g('spice'),note:String(fd.get('note')).trim(),blurb:String(fd.get('blurb')||'').trim().slice(0,3000),color:$('#bf [data-sw]').dataset.sw,cover:coverId,owner:b.owner,added:b.added||Date.now()};
     if(!nb.title)return;const nid=id||uid();
     const changed=id&&(nt(nb.title)!==nt(b.title)||nt(nb.author)!==nt(b.author));
-    if(!removed&&(!nb.cover||(changed&&!manual&&!/^data:/.test(nb.cover)))){toast('Suche Cover …');const inf=await findInfo(nb.title,nb.author);if(inf.cover||!nb.cover)nb.cover=inf.cover;if(!nb.blurb)nb.blurb=inf.desc}
-    else if(!nb.blurb){toast('Suche Klappentext …');nb.blurb=(await findInfo(nb.title,nb.author)).desc}
+    if(!removed&&(!nb.cover||(changed&&!manual&&!/^data:/.test(nb.cover)))){toast('Suche Cover …');const inf=await findInfo(nb.title,nb.author);if(inf.cover||!nb.cover)nb.cover=inf.cover;if(inf.desc&&(!nb.blurb||!isDe(nb.blurb)))nb.blurb=inf.desc}
+    else if(!nb.blurb||!isDe(nb.blurb)){toast('Suche deutschen Klappentext …');const d=(await findInfo(nb.title,nb.author)).desc;if(d)nb.blurb=d}
     if(removed)nb.noAuto=true;
     if(await put('books/'+nid,nb)){closeDlg();toast(id?'Gespeichert':'Ins Regal gestellt')}};
   const d=$('#bf [data-delb]');if(d)d.onclick=async()=>{if(d.dataset.sure){closeDlg();await del('books/'+id);toast('Buch entfernt')}else{d.dataset.sure=1;d.textContent='Wirklich entfernen?'}};
