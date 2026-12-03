@@ -328,8 +328,13 @@ async function findCovers(title,author){
       if(!l)continue;
       add(String(l.thumbnail||l.smallThumbnail).replace(/^http:/,'https:').replace(/&edge=curl/,'').replace(/zoom=\d/,'zoom=1'),ts+(last?1:0)+(v.language==='de'?.3:0))}
     if(out.length>=6)break}
-  const j=await getJson('https://openlibrary.org/search.json?limit=10&fields=cover_i,title,author_name&title='+encodeURIComponent(title)+(author?'&author='+encodeURIComponent(author):''));
+  const isDe=t=>/\b(der|die|das|und|nicht|sie|ein|eine|ist|mit)\b/i.test(t||'');
+  if(!lastDesc||!isDe(lastDesc)){const jd=await getJson('https://www.googleapis.com/books/v1/volumes?maxResults=20&printType=books&langRestrict=de&q='+encodeURIComponent('intitle:'+title+(author?' inauthor:'+author:'')));
+    for(const it of (jd&&jd.items)||[]){const v=it.volumeInfo||{};if(!v.description||!authOk(v.authors))continue;const ts=tScore(v.title||'');if(ts){lastDesc=cleanDesc(v.description);break}}}
+  const j=await getJson('https://openlibrary.org/search.json?limit=10&fields=key,cover_i,title,author_name&title='+encodeURIComponent(title)+(author?'&author='+encodeURIComponent(author):''));
   for(const d of (j&&j.docs)||[]){if(!d.cover_i||!authOk(d.author_name))continue;const ts=tScore(d.title||'');if(ts)add('https://covers.openlibrary.org/b/id/'+(+d.cover_i)+'-L.jpg',ts+(last?1:0)-.2)}
+  if(!lastDesc){const d=((j&&j.docs)||[]).find(d=>d.key&&authOk(d.author_name)&&tScore(d.title||''));
+    if(d&&/^\/works\/OL\w+$/.test(d.key)){const w=await getJson('https://openlibrary.org'+d.key+'.json');const ds=w&&(typeof w.description==='string'?w.description:w.description&&w.description.value);if(ds)lastDesc=cleanDesc(ds)}}
   return out.sort((a,b)=>b.score-a.score).map(x=>x.url).slice(0,8)}
 async function findCover(title,author){return (await findCovers(title,author))[0]||''}
 async function findInfo(title,author){const l=await findCovers(title,author);return{cover:l[0]||'',desc:lastDesc}}
@@ -680,7 +685,8 @@ function editBook(id,owner){
    <label class="f">Wo steht es?<select name="status">${Object.entries(ST).map(([k,l])=>`<option value="${k}"${b.status===k?' selected':''}>${l}</option>`).join('')}</select></label>
    <div class="f">Sterne${rate(b.stars||0,STAR,'stars','Sterne')}</div>
    <div class="f">Spice${rate(b.spice||0,CHILI,'spice','Chilis')}</div></div></div>
-   <label class="f">Klappentext<textarea name="blurb" maxlength="3000" placeholder="${true?'Wird beim Speichern automatisch gesucht – oder selbst eintragen':'Zusammenfassung von der Buchrückseite'}">${esc(b.blurb||'')}</textarea></label>
+   <div class="f"><span style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">Klappentext<a id="thl" href="#" target="_blank" rel="noopener" style="font-weight:600;color:#8a5a14">Bei Thalia suchen ↗</a></span></div>
+   <label class="f" style="margin-top:2px"><textarea name="blurb" maxlength="3000" placeholder="${true?'Wird beim Speichern automatisch gesucht – oder selbst eintragen':'Zusammenfassung von der Buchrückseite'}">${esc(b.blurb||'')}</textarea></label>
    <label class="f">Notiz<textarea name="note" maxlength="2000" placeholder="Was hat dir gefallen? Lieblingszitat, Warnung, Gedanken …">${esc(b.note)}</textarea></label>
    <div class="f">Farbe des Buchrückens<div class="sw" data-sw="${okc(b.color)?b.color:''}"><button type="button" class="auto" data-c="" aria-label="Automatisch" aria-pressed="${!okc(b.color)}"></button>${PAL.map(c=>`<button type="button" data-c="${c}" style="--c:${c}" aria-label="Farbe ${c}" aria-pressed="${b.color===c}"></button>`).join('')}</div></div>
    ${id?also(b):''}
@@ -688,6 +694,7 @@ function editBook(id,owner){
   const form=$('#bf'),fe=form.elements;let coverId=okid(b.cover)?b.cover:'',busy=false;
   const redraw=()=>{$('#cvbox').innerHTML=cover({...b,title:fe.title.value||b.title,author:fe.author.value,genre:fe.genre.value,color:$('#bf [data-sw]').dataset.sw,cover:coverId})};
   fe.title.addEventListener('input',()=>{if(!coverId)redraw()});
+  const thl=()=>{$('#thl').href='https://www.thalia.de/suche?sq='+encodeURIComponent((fe.title.value+' '+fe.author.value).trim())};thl();fe.title.addEventListener('input',thl);fe.author.addEventListener('input',thl);
   const syncRd=()=>{const on=fe.status.value==='gelesen';$('#rdl').hidden=!on;if(on&&!fe.readAt.value)fe.readAt.value=today()};fe.status.addEventListener('change',syncRd);syncRd();fe.genre.addEventListener('change',()=>{if(!coverId)redraw()});fe.author.addEventListener('input',()=>{if(!coverId)redraw()});
   form.querySelector('.sw').addEventListener('click',()=>setTimeout(()=>{if(!coverId)redraw()}));
   const f=$('#cvf');if(f){f.onchange=async()=>{const file=f.files[0];if(!file)return;busy=true;toast('Cover wird hochgeladen …');
