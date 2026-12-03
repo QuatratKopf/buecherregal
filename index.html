@@ -266,6 +266,14 @@ body.dragmode{user-select:none;cursor:grabbing}body.dragmode *{cursor:grabbing!i
 .up label.btn{display:inline-flex;align-items:center}
 .up input{position:absolute;width:1px;height:1px;opacity:0}
 .picks{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.picks:empty{display:none}.picks button{padding:0;border:2px solid transparent;border-radius:4px;background:none;cursor:pointer;width:48px;height:72px;overflow:hidden}.picks button[aria-pressed=true]{border-color:var(--brass)}.picks img{width:100%;height:100%;object-fit:cover;display:block}
+.flip{perspective:1200px;cursor:pointer;outline:none}.flipin{position:relative;transition:transform .7s cubic-bezier(.3,.7,.2,1);transform-style:preserve-3d}
+.flip.turned .flipin{transform:rotateY(180deg)}
+.face{backface-visibility:hidden;-webkit-backface-visibility:hidden}.face.back{position:absolute;inset:0;transform:rotateY(180deg);border-radius:6px 2px 2px 6px;overflow:hidden;background:radial-gradient(circle at 50% 30%,#ffffff14,#0000 70%),var(--noise),var(--c);box-shadow:0 14px 26px #0007;color:var(--t)}
+.bk{position:absolute;inset:7%;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--g);background:#00000026;overflow:hidden}
+.bk b{font:700 16px/1.1 "Cormorant Garamond",serif;color:var(--g)}.bk p{margin:0;font-size:12px;line-height:1.45;overflow:auto;white-space:pre-line;flex:1}
+.bk .bc{display:block;height:22px;width:60%;align-self:flex-end;background:repeating-linear-gradient(90deg,#111 0 2px,#fff 2px 3px,#111 3px 4px,#fff 4px 6px);border:4px solid #fff}
+.flipbtn{display:block;margin:10px auto 0;background:none;border:1px solid var(--line);border-radius:999px;padding:6px 14px;color:var(--pink);font-size:13px;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.flipin{transition:none}}
 .hint{font-size:13px;color:var(--muted);font-weight:400}
 .row2{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;margin-top:20px}
 .dlg .btn.ghost{background:transparent;color:var(--pink);border-color:var(--line)}
@@ -309,19 +317,24 @@ const okc=c=>/^#[0-9a-f]{6}$/i.test(c||'');
 const okid=c=>/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(c||'')||/^https:\/\/covers\.openlibrary\.org\/b\/id\/\d+-[SML]\.jpg$/.test(c||'')||/^https:\/\/books\.google\.com\/books\/(publisher\/)?content\?[A-Za-z0-9=&_\-]+$/.test(c||'');
 async function getJson(u){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),7000);try{const r=await fetch(u,{signal:ctl.signal});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(t)}}
 async function findCovers(title,author){
-  const tn=nt(title),last=nt(String(author||'').trim().split(/\s+/).pop()),out=[],seen=new Set();
+  const tn=nt(title),last=nt(String(author||'').trim().split(/\s+/).pop()),out=[],seen=new Set();let bestD=-1;lastDesc='';
   const authOk=list=>!last||(list||[]).some(a=>{const n=nt(a);return n.includes(last)||lev(nt(String(a).trim().split(/\s+/).pop()),last,2)<=2});
   const tScore=t=>{const n=nt(t);if(!n)return 0;if(n===tn)return 3;if(n.startsWith(tn)||tn.startsWith(n))return 2;return lev(n,tn,Math.max(2,Math.floor(tn.length*.25)))<=Math.max(2,Math.floor(tn.length*.25))?1.5:(n.includes(tn)||tn.includes(n))?1:0};
   const add=(url,score)=>{if(url&&okid(url)&&!seen.has(url)){seen.add(url);out.push({url,score})}};
   const qs=['intitle:'+title+(author?' inauthor:'+author:''),title+' '+(author||'')];
   for(const q of qs){const j=await getJson('https://www.googleapis.com/books/v1/volumes?maxResults=20&printType=books&q='+encodeURIComponent(q));
-    for(const it of (j&&j.items)||[]){const v=it.volumeInfo||{},l=v.imageLinks;if(!l)continue;if(!authOk(v.authors))continue;const ts=tScore(v.title||'');if(!ts)continue;
+    for(const it of (j&&j.items)||[]){const v=it.volumeInfo||{},l=v.imageLinks;if(!authOk(v.authors))continue;const ts=tScore(v.title||'');if(!ts)continue;
+      if(v.description){const ds=ts+(v.language==='de'?.5:0)+Math.min(.5,String(v.description).length/2000);if(ds>bestD){bestD=ds;lastDesc=cleanDesc(v.description)}}
+      if(!l)continue;
       add(String(l.thumbnail||l.smallThumbnail).replace(/^http:/,'https:').replace(/&edge=curl/,'').replace(/zoom=\d/,'zoom=1'),ts+(last?1:0)+(v.language==='de'?.3:0))}
     if(out.length>=6)break}
   const j=await getJson('https://openlibrary.org/search.json?limit=10&fields=cover_i,title,author_name&title='+encodeURIComponent(title)+(author?'&author='+encodeURIComponent(author):''));
   for(const d of (j&&j.docs)||[]){if(!d.cover_i||!authOk(d.author_name))continue;const ts=tScore(d.title||'');if(ts)add('https://covers.openlibrary.org/b/id/'+(+d.cover_i)+'-L.jpg',ts+(last?1:0)-.2)}
   return out.sort((a,b)=>b.score-a.score).map(x=>x.url).slice(0,8)}
 async function findCover(title,author){return (await findCovers(title,author))[0]||''}
+async function findInfo(title,author){const l=await findCovers(title,author);return{cover:l[0]||'',desc:lastDesc}}
+const cleanDesc=t=>{const x=document.createElement('textarea');x.innerHTML=String(t||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/p>/gi,'\n\n').replace(/<[^>]*>/g,'');return x.value.replace(/\n{3,}/g,'\n\n').trim().slice(0,3000)};
+let lastDesc='';
 const tried=new Set();
 const GEN={
  fantasy:{n:'Fantasy',p:['#1f3a2e','#183041','#2c4a3a','#24304a','#3a2f4d'],l:'#e0bd6e',d:'#5a3c14'},
@@ -387,6 +400,7 @@ const decoAt=(l,i,s)=>l.length?DECO[l[i%l.length]](s):'';
 let shelfDeco=DEFDECO;
 
 const genCover=b=>{const c=col(b),g=glyph(b);return`<div class="gen g-${gk(b)}" style="--c:${c};--g:${g}"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="${SYM[{romance:'heart',romantasy:'heart',scifi:'star',sachbuch:'leaf',krimi:'star',horror:'moon'}[gk(b)]||'moon']}" fill="${g}"/></svg><b>${esc(b.title)}</b><i>${esc(b.author)}</i></div>`};
+const book3d=b=>`<div class="flip" role="button" tabindex="0" aria-label="Buch umdrehen"><div class="flipin"><div class="face front">${cover(b)}</div><div class="face back" style="--c:${col(b)};--g:${glyph(b)};--t:${txt(col(b))}"><div class="bk"><b>${esc(b.title)}</b><p>${b.blurb?esc(b.blurb):'Noch kein Klappentext. Du kannst ihn beim Bearbeiten eintragen.'}</p><i class="bc"></i></div></div></div></div><button type="button" class="flipbtn" data-flip>Umdrehen</button>`;
 const cover=b=>`<div class="cv">${okid(b.cover)?`<img src="${esc(b.cover)}" alt="Cover von ${esc(b.title)}">`:genCover(b)}</div>`;
 document.addEventListener('error',e=>{const i=e.target;if(i.tagName==='IMG'&&i.closest('.cv')){const b=cur||B[$('#dlg').dataset.id];if(b)i.closest('.cv').outerHTML=`<div class="cv">${genCover(b)}</div>`}},true);
 
@@ -639,13 +653,13 @@ function also(b){const k=key(b);const o=Object.values(B).filter(x=>x.owner!==b.o
 function viewBook(id){
   const b=B[id];if(!b)return;cur=b;
   const mine=me&&b.owner===me,canCopy=me&&P[me]&&!mine&&!Object.values(B).some(x=>x.owner===me&&key(x)===key(b));
-  openDlg(`<div class="vg">${cover(b)}<div><h2>${esc(b.title)}</h2><p class="by">${esc(b.author||'Autor:in unbekannt')} · aus dem Regal von ${esc(P[b.owner]?.name||'?')}</p>
+  openDlg(`<div class="vg"><div>${book3d(b)}</div><div><h2>${esc(b.title)}</h2><p class="by">${esc(b.author||'Autor:in unbekannt')} · aus dem Regal von ${esc(P[b.owner]?.name||'?')}</p>
    <div class="meta2"><span>Genre</span><div>${GEN[gk(b)].n}</div><span>Steht bei</span><div>${ST[b.status]||''}</div>${b.status==='gelesen'&&fmtDate(b.readAt)?`<span>Gelesen am</span><div>${fmtDate(b.readAt)}</div>`:''}<span>Bewertung</span><div>${icons(b.stars||0,STAR,'Sternen')}</div><span>Spice</span><div>${icons(b.spice||0,CHILI,'Chilis')}</div></div>
    ${b.note?`<p class="notep">${esc(b.note)}</p>`:''}${also(b)}</div></div>
    <div class="row2"><div class="acts">${canCopy?`<button class="btn small" data-copy="ungelesen">Hab ich auch</button><button class="btn small ghost" data-copy="wunsch">Auf meine Wunschliste</button>`:''}</div>
    <div class="acts"><button class="btn small ghost" data-act="close">Schließen</button><button class="btn small" data-edit="${esc(b.id)}">Bearbeiten</button></div></div>`);
   $('#dlg').dataset.id=id;
-  if(!okid(b.cover)&&!b.noAuto&&!tried.has(id)){tried.add(id);findCover(b.title,b.author).then(u=>{if(!u)return;const bb=B[id];if(!bb||okid(bb.cover))return;const {id:_,...rest}=bb;put('books/'+id,{...rest,cover:u});if($('#dlg').dataset.id===id&&!$('#ov').hidden){const c=$('#dlg .cv');if(c)c.outerHTML=cover({...bb,cover:u})}})}
+  if(((!okid(b.cover)&&!b.noAuto)||!b.blurb)&&!tried.has(id)){tried.add(id);findInfo(b.title,b.author).then(inf=>{const bb=B[id];if(!bb)return;const upd={};if(inf.cover&&!okid(bb.cover)&&!bb.noAuto)upd.cover=inf.cover;if(inf.desc&&!bb.blurb)upd.blurb=inf.desc;if(!Object.keys(upd).length)return;const {id:_,...rest}=bb;put('books/'+id,{...rest,...upd});if($('#dlg').dataset.id===id&&!$('#ov').hidden&&!$('#bf')){const t=$('#dlg .flip')?.classList.contains('turned');const w=$('#dlg .flip')?.parentElement;if(w){w.innerHTML=book3d({...bb,...upd});if(t){$('#dlg .flip').classList.add('turned')}}}})}
 }
 async function shrink(file){
   const img=await createImageBitmap(file);const s=Math.min(1,420/Math.max(img.width,img.height));
@@ -666,6 +680,7 @@ function editBook(id,owner){
    <label class="f">Wo steht es?<select name="status">${Object.entries(ST).map(([k,l])=>`<option value="${k}"${b.status===k?' selected':''}>${l}</option>`).join('')}</select></label>
    <div class="f">Sterne${rate(b.stars||0,STAR,'stars','Sterne')}</div>
    <div class="f">Spice${rate(b.spice||0,CHILI,'spice','Chilis')}</div></div></div>
+   <label class="f">Klappentext<textarea name="blurb" maxlength="3000" placeholder="${true?'Wird beim Speichern automatisch gesucht – oder selbst eintragen':'Zusammenfassung von der Buchrückseite'}">${esc(b.blurb||'')}</textarea></label>
    <label class="f">Notiz<textarea name="note" maxlength="2000" placeholder="Was hat dir gefallen? Lieblingszitat, Warnung, Gedanken …">${esc(b.note)}</textarea></label>
    <div class="f">Farbe des Buchrückens<div class="sw" data-sw="${okc(b.color)?b.color:''}"><button type="button" class="auto" data-c="" aria-label="Automatisch" aria-pressed="${!okc(b.color)}"></button>${PAL.map(c=>`<button type="button" data-c="${c}" style="--c:${c}" aria-label="Farbe ${c}" aria-pressed="${b.color===c}"></button>`).join('')}</div></div>
    ${id?also(b):''}
@@ -680,17 +695,18 @@ function editBook(id,owner){
     catch(e){toast('Das Cover konnte nicht verwendet werden.')}busy=false}}
   let manual=false,removed=false;
   const x=$('#cvx');if(x)x.onclick=()=>{coverId='';removed=true;x.remove();redraw()};
-  $('#cvs').onclick=async()=>{if(!fe.title.value.trim())return toast('Bitte zuerst den Titel eintragen.');busy=true;toast('Suche Cover …');const us=await findCovers(fe.title.value.trim(),fe.author.value.trim());busy=false;
+  $('#cvs').onclick=async()=>{if(!fe.title.value.trim())return toast('Bitte zuerst den Titel eintragen.');busy=true;toast('Suche Cover …');const us=await findCovers(fe.title.value.trim(),fe.author.value.trim());busy=false;if(lastDesc&&!fe.blurb.value.trim())fe.blurb.value=lastDesc;
     const pk=$('#picks');if(!us.length){pk.innerHTML='';return toast('Kein passendes Cover gefunden – du kannst ein Foto wählen.')}
     pk.innerHTML=us.map(u=>`<button type="button" data-pick="${esc(u)}" aria-label="Dieses Cover wählen"><img src="${esc(u)}" alt=""></button>`).join('');
     pk.querySelectorAll('[data-pick]').forEach(bt=>bt.onclick=()=>{coverId=bt.dataset.pick;manual=true;removed=false;pk.querySelectorAll('[data-pick]').forEach(x=>x.setAttribute('aria-pressed',x===bt));redraw()});
     pk.querySelectorAll('img').forEach(im=>im.onerror=()=>im.parentElement.remove());
     toast(us.length>1?'Tippe das richtige Cover an':'Cover gefunden');if(!coverId||!manual){coverId=us[0];redraw()}};
   form.onsubmit=async e=>{e.preventDefault();if(busy)return toast('Einen Moment, das Cover lädt noch …');const fd=new FormData(form);const g=n=>+$('#bf [data-r="'+n+'"]').dataset.v;
-    const nb={title:String(fd.get('title')).trim(),author:String(fd.get('author')).trim(),genre:GEN[fd.get('genre')]?fd.get('genre'):'roman',status:fd.get('status'),readAt:/^\d{4}-\d{2}-\d{2}$/.test(fd.get('readAt')||'')&&fd.get('status')==='gelesen'?fd.get('readAt'):'',stars:g('stars'),spice:g('spice'),note:String(fd.get('note')).trim(),color:$('#bf [data-sw]').dataset.sw,cover:coverId,owner:b.owner,added:b.added||Date.now()};
+    const nb={title:String(fd.get('title')).trim(),author:String(fd.get('author')).trim(),genre:GEN[fd.get('genre')]?fd.get('genre'):'roman',status:fd.get('status'),readAt:/^\d{4}-\d{2}-\d{2}$/.test(fd.get('readAt')||'')&&fd.get('status')==='gelesen'?fd.get('readAt'):'',stars:g('stars'),spice:g('spice'),note:String(fd.get('note')).trim(),blurb:String(fd.get('blurb')||'').trim().slice(0,3000),color:$('#bf [data-sw]').dataset.sw,cover:coverId,owner:b.owner,added:b.added||Date.now()};
     if(!nb.title)return;const nid=id||uid();
     const changed=id&&(nt(nb.title)!==nt(b.title)||nt(nb.author)!==nt(b.author));
-    if(!removed&&(!nb.cover||(changed&&!manual&&!/^data:/.test(nb.cover)))){toast('Suche Cover …');const nc=await findCover(nb.title,nb.author);if(nc||!nb.cover)nb.cover=nc}
+    if(!removed&&(!nb.cover||(changed&&!manual&&!/^data:/.test(nb.cover)))){toast('Suche Cover …');const inf=await findInfo(nb.title,nb.author);if(inf.cover||!nb.cover)nb.cover=inf.cover;if(!nb.blurb)nb.blurb=inf.desc}
+    else if(!nb.blurb){toast('Suche Klappentext …');nb.blurb=(await findInfo(nb.title,nb.author)).desc}
     if(removed)nb.noAuto=true;
     if(await put('books/'+nid,nb)){closeDlg();toast(id?'Gespeichert':'Ins Regal gestellt')}};
   const d=$('#bf [data-delb]');if(d)d.onclick=async()=>{if(d.dataset.sure){closeDlg();await del('books/'+id);toast('Buch entfernt')}else{d.dataset.sure=1;d.textContent='Wirklich entfernen?'}};
@@ -715,6 +731,7 @@ function setMe(v){me=v;try{localStorage.setItem('regal-me',v)}catch(e){}render()
 /* Ereignisse */
 document.addEventListener('click',async e=>{
   if(suppressClick){e.preventDefault();e.stopPropagation();return}
+  if(e.target.closest('#dlg .flip,#dlg [data-flip]')){const fl=$('#dlg .flip');if(fl){fl.classList.toggle('turned');$('#dlg [data-flip]').textContent=fl.classList.contains('turned')?'Vorderseite':'Umdrehen'}return}
   const t=e.target.closest('[data-go],[data-act],[data-b],[data-tab],[data-edit],[data-copy],[data-gk],[data-d],.rate button,.sw button');if(!t)return;
   if(t.dataset.d){t.setAttribute('aria-pressed',t.getAttribute('aria-pressed')!=='true');return}
   if(t.dataset.gk){gf=gf===t.dataset.gk?'':t.dataset.gk;const p=pidNow();if(p)profile(p);return}
