@@ -504,12 +504,9 @@ function profile(pid){
     <div class="filt"><input id="q" type="search" placeholder="Titel oder Autor suchen" value="${esc(q)}" aria-label="Suchen"><select id="sort" aria-label="Sortierung">
     ${[['eigen','Eigene Reihenfolge'],['neu','Zuletzt eingestellt'],['titel','Titel A–Z'],['autor','Autor A–Z'],['sterne','Beste Bewertung'],['spice','Meiste Chilis'],['genre','Nach Genre'],['farbe','Nach Farbe']].map(([v,l])=>`<option value="${v}"${sort===v?' selected':''}>${l}</option>`).join('')}</select>
     <select id="gf" aria-label="Genre"><option value="">Alle Genres</option>${Object.entries(GEN).map(([k,g])=>`<option value="${k}"${gf===k?' selected':''}>${g.n}</option>`).join('')}</select></div></div>
-   <p class="hint2">Tipp: Bücher und Deko mit der Maus an eine andere Stelle ziehen, um selbst zu sortieren. Ist ein Regal voll, kommt automatisch ein neues daneben.</p>
   </div></section>
   <div class="room"><div class="scene" id="scene" style="--fab:${fabOf(p)}"><div class="side left"><div class="win">${WINDOW()}</div>${PETBED(p.pet)}</div><div class="shelves" id="shelves"></div><div class="side nook">${FLOORLAMP}${CHAIR}</div></div></div>
-  <div class="floor"><div class="rug"></div></div>
-  <div class="band" style="padding-top:0"><div class="legend"><span><i class="lg" style="background:#4e1f2a"></i>gelesen</span><span><i class="lg" style="background:linear-gradient(#fbf5e6,#e4d6b6)"></i>Zettel oben = SuB, noch ungelesen</span>${filter==='wunsch'?'<span><i class="lg" style="outline:1.5px dashed #e9c46a;opacity:.6;background:#555"></i>blass = Wunschliste</span>':''}${mk?'<span><i class="lg" style="background:#c8392a;width:7px"></i>Lesebändchen = hast du auch</span>':''}</div>
-   <div class="gkey" role="group" aria-label="Genres">${Object.entries(GEN).map(([k,g])=>{const c=g.p[0];return`<button data-gk="${k}" aria-pressed="${gf===k}"><span class="sp g-${k}" style="--c:${c};--t:${txt(c)};--g:${light(c)?g.d:g.l};--fs:10px"></span>${g.n}</button>`}).join('')}</div></div>`;
+  <div class="floor"><div class="rug"></div></div>`;
   shelves(pid);
 }
 const hue=c=>{const n=parseInt(c.slice(1),16),r=n>>16,g=(n>>8)&255,bl=n&255,mx=Math.max(r,g,bl),mn=Math.min(r,g,bl);if(mx===mn)return 400+mx;let h=mx===r?(g-bl)/(mx-mn):mx===g?2+(bl-r)/(mx-mn):4+(r-g)/(mx-mn);return(h*60+360)%360};
