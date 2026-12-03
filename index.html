@@ -60,7 +60,6 @@ const FIREBASE_CONFIG = {
 </style>
 <header class="top">
   <button class="brand" data-go="" aria-label="Startseite"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M17 3a10 10 0 1 0 6 16A8 8 0 1 1 17 3z" fill="url(#gGold)"/></svg>Unser Bücherregal</button>
-  <label class="me">Ich bin <select id="me"><option value="">– niemand –</option></select></label>
 </header>
 <div id="status" class="band" style="padding-block:10px 0" hidden><p class="note" id="statusText"></p></div>
 
@@ -458,9 +457,7 @@ function miniRows(bs,seed,dl){
 /* Ansichten */
 function render(){
   const a=document.activeElement,focusQ=a&&a.id==='q',pos=focusQ?a.selectionStart:0,sy=scrollY;
-  const sel=$('#me');
-  sel.innerHTML='<option value="">– niemand –</option>'+Object.values(P).sort((x,y)=>String(x.name).localeCompare(String(y.name))).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
-  if(me&&!P[me]&&loaded>=2)me='';sel.value=me;
+  if(me&&!P[me]&&loaded>=2)me='';
   const pid=pidNow();
   if(pid&&P[pid])profile(pid);else home();
   if(focusQ){const i=$('#q');if(i){i.focus({preventScroll:true});i.setSelectionRange(pos,pos)}}
@@ -673,7 +670,6 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden)closeDlg();if(e.key==='Enter'&&e.target.matches('.cr'))viewBook(e.target.dataset.b);if(e.key==='Enter'&&e.target.matches('label.btn'))e.target.querySelector('input').click()});
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeDlg()});
-$('#me').addEventListener('change',e=>setMe(e.target.value));
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;const p=pidNow();if(p)shelves(p)}});
 document.addEventListener('change',e=>{if(e.target.id==='sort'){sort=e.target.value;const p=pidNow();if(p)shelves(p)}if(e.target.id==='gf'){gf=e.target.value;const p=pidNow();if(p)profile(p)}});
 addEventListener('hashchange',render);
