@@ -267,7 +267,7 @@ body.dragmode{user-select:none;cursor:grabbing}body.dragmode *{cursor:grabbing!i
 .up input{position:absolute;width:1px;height:1px;opacity:0}
 .isbnrow{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}.isbnrow input{flex:1;min-width:140px;min-height:38px;border-radius:6px;border:1px solid var(--line);background:light-dark(#fffaf0,#1a1712);color:var(--pink);padding:0 10px;font-size:16px}
 .scan{position:fixed;inset:0;z-index:30;background:#050806f2;display:grid;place-items:center;padding:14px}.scanbox{width:min(480px,100%);display:grid;gap:12px;justify-items:center;color:#efe4cb;text-align:center}
-.scanbox p{margin:0;font-size:15px}#reader{width:100%;border-radius:10px;overflow:hidden;background:#000;min-height:240px}#reader video{width:100%!important;display:block}
+.scanbox p{margin:0;font-size:15px}.scanctl{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;width:100%}.scanctl label{display:flex;gap:10px;align-items:center;flex:1;min-width:200px}.scanctl label[hidden],.scanctl button[hidden]{display:none}.scanctl input{flex:1;accent-color:#d6a849;height:32px}#reader{width:100%;border-radius:10px;overflow:hidden;background:#000;min-height:240px}#reader video{width:100%!important;display:block}
 .picks{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.picks:empty{display:none}.picks button{padding:0;border:2px solid transparent;border-radius:4px;background:none;cursor:pointer;width:48px;height:72px;overflow:hidden}.picks button[aria-pressed=true]{border-color:var(--brass)}.picks img{width:100%;height:100%;object-fit:cover;display:block}
 .flip{perspective:1200px;cursor:pointer;outline:none}.flipin{position:relative;transition:transform .7s cubic-bezier(.3,.7,.2,1);transform-style:preserve-3d}
 .flip.turned .flipin{transform:rotateY(180deg)}
@@ -691,12 +691,18 @@ async function byIsbn(raw){const isbn=toIsbn13(raw),r={isbn,title:'',author:'',c
   return r}
 let scanLib=null;
 function loadScanLib(){return scanLib||(scanLib=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';sc.onload=()=>ok(window.Html5Qrcode);sc.onerror=()=>{scanLib=null;no()};document.head.appendChild(sc)}))}
-async function scanIsbn(){const ov=document.createElement('div');ov.className='scan';ov.innerHTML='<div class="scanbox"><p>Halte den Strichcode auf der Buchrückseite in den Rahmen</p><div id="reader"></div><button type="button" class="btn small ghost" id="scanx">Abbrechen</button></div>';document.body.appendChild(ov);
+async function scanIsbn(){const ov=document.createElement('div');ov.className='scan';ov.innerHTML='<div class="scanbox"><p>Halte das Handy ca. 20–30 cm weg und zoome auf den Strichcode. Antippen stellt scharf.</p><div id="reader"></div><div class="scanctl"><label id="zoomw" hidden>Zoom <input type="range" id="zoom" step="0.1"></label><button type="button" class="btn small ghost" id="torch" hidden>Licht</button></div><button type="button" class="btn small ghost" id="scanx">Abbrechen</button></div>';document.body.appendChild(ov);
   let qr=null;const done=v=>{try{qr&&qr.stop().catch(()=>{})}catch(_){}ov.remove();return v};
   return new Promise(async res=>{$('#scanx').onclick=()=>res(done(''));
     try{const H=await loadScanLib();qr=new H('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.UPC_A],experimentalFeatures:{useBarCodeDetectorIfSupported:true},verbose:false});
-      await qr.start({facingMode:'environment'},{fps:12,qrbox:(w,h)=>({width:Math.min(300,w*.85),height:Math.min(150,h*.45)})},t=>{const c=String(t).replace(/\D/g,'');if(isbnOk(c)){try{navigator.vibrate&&navigator.vibrate(40)}catch(_){}res(done(c))}},()=>{})}
-    catch(e){toast('Kamera nicht verfügbar – du kannst die ISBN auch eintippen.');res(done(''))}})}
+      await qr.start({facingMode:'environment'},{fps:15,qrbox:(w,h)=>({width:Math.min(320,w*.88),height:Math.min(160,h*.5)}),videoConstraints:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080},advanced:[{focusMode:'continuous'}]}},t=>{const c=String(t).replace(/\D/g,'');if(isbnOk(c)){try{navigator.vibrate&&navigator.vibrate(40)}catch(_){}res(done(c))}},()=>{})}
+    catch(e){toast('Kamera nicht verfügbar – du kannst die ISBN auch eintippen.');return res(done(''))}
+    try{const caps=qr.getRunningTrackCapabilities?qr.getRunningTrackCapabilities():{},ap=c=>qr.applyVideoConstraints({advanced:[c]}).catch(()=>{});
+      if((caps.focusMode||[]).includes('continuous'))ap({focusMode:'continuous'});
+      if(caps.zoom&&caps.zoom.max>caps.zoom.min){const z=$('#zoom');z.min=caps.zoom.min;z.max=Math.min(caps.zoom.max,8);z.step=caps.zoom.step||.1;z.value=Math.min(2,caps.zoom.max);$('#zoomw').hidden=false;ap({zoom:+z.value});z.oninput=()=>ap({zoom:+z.value})}
+      if(caps.torch){let on=false;const tb=$('#torch');tb.hidden=false;tb.onclick=()=>{on=!on;tb.textContent=on?'Licht aus':'Licht';ap({torch:on})}}
+      $('#reader').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect(),pt={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};
+        if((caps.focusMode||[]).includes('single-shot'))ap({focusMode:'single-shot',pointsOfInterest:[pt]}).then(()=>setTimeout(()=>(caps.focusMode||[]).includes('continuous')&&ap({focusMode:'continuous'}),1200));else if((caps.focusMode||[]).includes('continuous'))ap({focusMode:'continuous',pointsOfInterest:[pt]})})}catch(_){}})}
 function editBook(id,owner,autoScan){
   const b=id?{...B[id]}:{title:'',author:'',genre:'roman',status:'ungelesen',stars:0,spice:0,note:'',color:'',cover:'',owner};cur=b;
   const rate=(n,ic,name,lbl)=>`<div class="rate" data-r="${name}" data-v="${n}" role="group" aria-label="${lbl}">${[1,2,3,4,5].map(i=>`<button type="button" data-v="${i}" aria-label="${i} ${lbl}"><svg viewBox="0 0 24 24" class="${i<=n?'':'off'}" aria-hidden="true">${ic}</svg></button>`).join('')}</div>`;
