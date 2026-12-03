@@ -481,9 +481,9 @@ function home(){
     <button class="unit newcase" data-act="newp"><div class="crest"><span class="l"></span><div class="lamp">${FIX}<div class="plaque"><div class="stars"><span>✦</span><span>✦</span></div>${MOON}<h2 class="nm">Neues Regal</h2>${DIV}<div class="ct">Profil anlegen<br>ohne Anmeldung</div></div></div><span class="r"></span></div>
       <div class="case"><div class="inside">${miniRows([],0,[])}<span class="plus">+</span></div><div class="plinth"></div></div><div class="meta">Tippen, um dein eigenes Regal aufzustellen</div></button>
   </div></div><div class="floor"><div class="rug"></div></div>
-  <section class="band"><div class="wrap"><h2 class="sub">Gemeinsame Bücher</h2><p class="lead">Steht ein Buch in mehreren Regalen, taucht es hier automatisch auf – egal ob groß oder klein geschrieben oder mit kleinem Tippfehler.</p>
-   <div class="common">${common.length?common.map(o=>{const b=o[0];return`<div class="cr" role="button" tabindex="0" data-b="${esc(b.id)}"><span class="chip" style="--c:${col(b)}"></span><div><div class="t">${esc(b.title)}</div><div class="a">${esc(b.author)}</div></div><span class="cnt">${o.length}×</span><div class="who">bei ${o.map(x=>esc(P[x.owner].name)).join(', ')}</div></div>`}).join(''):'<p class="empty-p">Noch keine Überschneidungen. Sobald zwei Regale dasselbe Buch haben, steht es hier.</p>'}</div>
-  </div></section>`;
+  ${common.length?`<section class="band"><div class="wrap"><h2 class="sub">Gemeinsame Bücher</h2>
+   <div class="common">${common.map(o=>{const b=o[0];return`<div class="cr" role="button" tabindex="0" data-b="${esc(b.id)}"><span class="chip" style="--c:${col(b)}"></span><div><div class="t">${esc(b.title)}</div><div class="a">${esc(b.author)}</div></div><span class="cnt">${o.length}×</span><div class="who">bei ${o.map(x=>esc(P[x.owner].name)).join(', ')}</div></div>`}).join('')}</div>
+  </div></section>`:''}`;
 }
 let shelfPid='',shelfExtra='';
 function profile(pid){
