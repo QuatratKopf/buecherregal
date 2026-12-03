@@ -265,6 +265,9 @@ body.dragmode{user-select:none;cursor:grabbing}body.dragmode *{cursor:grabbing!i
 .sw.petsw svg{width:104px;height:auto}.nopet{font:600 30px/52px Karla,sans-serif;opacity:.5}.dk .ivy{margin:0}
 .up label.btn{display:inline-flex;align-items:center}
 .up input{position:absolute;width:1px;height:1px;opacity:0}
+.isbnrow{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}.isbnrow input{flex:1;min-width:140px;min-height:38px;border-radius:6px;border:1px solid var(--line);background:light-dark(#fffaf0,#1a1712);color:var(--pink);padding:0 10px;font-size:16px}
+.scan{position:fixed;inset:0;z-index:30;background:#050806f2;display:grid;place-items:center;padding:14px}.scanbox{width:min(480px,100%);display:grid;gap:12px;justify-items:center;color:#efe4cb;text-align:center}
+.scanbox p{margin:0;font-size:15px}#reader{width:100%;border-radius:10px;overflow:hidden;background:#000;min-height:240px}#reader video{width:100%!important;display:block}
 .picks{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.picks:empty{display:none}.picks button{padding:0;border:2px solid transparent;border-radius:4px;background:none;cursor:pointer;width:48px;height:72px;overflow:hidden}.picks button[aria-pressed=true]{border-color:var(--brass)}.picks img{width:100%;height:100%;object-fit:cover;display:block}
 .flip{perspective:1200px;cursor:pointer;outline:none}.flipin{position:relative;transition:transform .7s cubic-bezier(.3,.7,.2,1);transform-style:preserve-3d}
 .flip.turned .flipin{transform:rotateY(180deg)}
@@ -548,7 +551,7 @@ function profile(pid){
   const tab=(k,l,n)=>`<button class="tab" data-tab="${k}" aria-pressed="${filter===k}">${l}<small>${n}</small></button>`;
   shelfExtra=`<div class="ct" style="font-size:15px;margin-top:2px">Gelesen: ${r} (${new Date().getFullYear()}: ${bs.filter(b=>b.status==='gelesen'&&yearOf(b)===new Date().getFullYear()).length}) · Wunschliste: ${w}${same!==null?` · gemeinsam mit dir: ${same}`:''}</div><div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>${pct} %</span></div>`;
   $('#main').innerHTML=`<section class="band" style="padding-bottom:6px"><div class="wrap">
-   <div class="ph"><button class="back" data-go="">← Zurück in den Lesesaal</button><div class="acts"><button class="btn" data-act="newb">+ Buch einstellen</button><button class="btn ghost" data-act="editp">Profil bearbeiten</button></div></div>
+   <div class="ph"><button class="back" data-go="">← Zurück in den Lesesaal</button><div class="acts"><button class="btn" data-act="newb">+ Buch einstellen</button><button class="btn ghost" data-act="scanb">ISBN scannen</button><button class="btn ghost" data-act="editp">Profil bearbeiten</button></div></div>
    <div class="tools"><div class="tabs" role="group" aria-label="Filter">${tab('alle','Alle',o.length)}${tab('gelesen','Gelesen',r)}${tab('ungelesen','SuB',sub)}${tab('wunsch','Wunschliste',w)}</div>
     <div class="filt"><input id="q" type="search" placeholder="Titel oder Autor suchen" value="${esc(q)}" aria-label="Suchen"><select id="sort" aria-label="Sortierung">
     ${[['eigen','Eigene Reihenfolge'],['neu','Zuletzt eingestellt'],['titel','Titel A–Z'],['autor','Autor A–Z'],['sterne','Beste Bewertung'],['spice','Meiste Chilis'],['gelesenam','Zuletzt gelesen'],['genre','Nach Genre'],['farbe','Nach Farbe']].map(([v,l])=>`<option value="${v}"${sort===v?' selected':''}>${l}</option>`).join('')}</select>
@@ -667,13 +670,41 @@ async function shrink(file){
   const c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
   return new Promise(r=>c.toBlob(r,'image/jpeg',.85));
 }
-function editBook(id,owner){
+/* ISBN scannen */
+const isbnOk=c=>{c=String(c||'').replace(/[^0-9Xx]/g,'');if(c.length===13&&/^97[89]\d{10}$/.test(c)){let t=0;for(let i=0;i<12;i++)t+=(+c[i])*(i%2?3:1);return (10-t%10)%10===+c[12]}if(c.length===10&&/^\d{9}[\dXx]$/.test(c)){let t=0;for(let i=0;i<10;i++)t+=(c[i]==='X'||c[i]==='x'?10:+c[i])*(10-i);return t%11===0}return false};
+const toIsbn13=c=>{c=String(c).replace(/[^0-9Xx]/g,'');if(c.length===13)return c;const b='978'+c.slice(0,9);let t=0;for(let i=0;i<12;i++)t+=(+b[i])*(i%2?3:1);return b+((10-t%10)%10)};
+function genreFrom(cats,t){const x=(cats||[]).join(' ').toLowerCase()+' '+String(t||'').toLowerCase();
+  if(/fantasy/.test(x)&&/romance|love|liebe/.test(x))return'romantasy';if(/fantasy/.test(x))return'fantasy';if(/science fiction|sci-fi/.test(x))return'scifi';if(/horror/.test(x))return'horror';
+  if(/thriller|crime|mystery|detective|krimi|suspense/.test(x))return'krimi';if(/juvenile|young adult|jugend|kinder/.test(x))return'jugend';if(/romance|liebesroman/.test(x))return'romance';
+  if(/classic|klassiker/.test(x))return'klassiker';if(/biography|history|science|business|cooking|self-help|psychology|philosophy|nonfiction|sachbuch|health|travel|religion|education/.test(x))return'sachbuch';return''}
+async function byIsbn(raw){const isbn=toIsbn13(raw),r={isbn,title:'',author:'',cover:'',desc:'',genre:''};
+  const j=await getJson('https://www.googleapis.com/books/v1/volumes?q=isbn:'+isbn);
+  const v=(j&&j.items||[]).map(i=>i.volumeInfo||{}).find(v=>v.title);
+  if(v){r.title=v.title;r.author=(v.authors||[]).join(', ');r.genre=genreFrom(v.categories,v.title);
+    const l=v.imageLinks;if(l){const c=String(l.thumbnail||l.smallThumbnail).replace(/^http:/,'https:').replace(/&edge=curl/,'').replace(/zoom=\d/,'zoom=1');if(okid(c))r.cover=c}
+    if(v.description){const d=cleanDesc(v.description);if(isDe(d))r.desc=d}}
+  if(!r.title||!r.cover){const o=await getJson('https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=ISBN:'+isbn),d=o&&o['ISBN:'+isbn];
+    if(d){if(!r.title)r.title=String(d.title||'');if(!r.author)r.author=(d.authors||[]).map(a=>a.name).join(', ');
+      if(!r.genre)r.genre=genreFrom((d.subjects||[]).map(x=>x.name),d.title);
+      const m=/\/b\/id\/(\d+)-/.exec((d.cover&&(d.cover.large||d.cover.medium))||'');if(!r.cover&&m)r.cover='https://covers.openlibrary.org/b/id/'+m[1]+'-L.jpg'}}
+  if(r.title&&(!r.cover||!r.desc)){const l=await findCovers(r.title,r.author.split(',')[0]);if(!r.cover&&l[0])r.cover=l[0];if(!r.desc&&lastDesc)r.desc=lastDesc}
+  return r}
+let scanLib=null;
+function loadScanLib(){return scanLib||(scanLib=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';sc.onload=()=>ok(window.Html5Qrcode);sc.onerror=()=>{scanLib=null;no()};document.head.appendChild(sc)}))}
+async function scanIsbn(){const ov=document.createElement('div');ov.className='scan';ov.innerHTML='<div class="scanbox"><p>Halte den Strichcode auf der Buchrückseite in den Rahmen</p><div id="reader"></div><button type="button" class="btn small ghost" id="scanx">Abbrechen</button></div>';document.body.appendChild(ov);
+  let qr=null;const done=v=>{try{qr&&qr.stop().catch(()=>{})}catch(_){}ov.remove();return v};
+  return new Promise(async res=>{$('#scanx').onclick=()=>res(done(''));
+    try{const H=await loadScanLib();qr=new H('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.UPC_A],experimentalFeatures:{useBarCodeDetectorIfSupported:true},verbose:false});
+      await qr.start({facingMode:'environment'},{fps:12,qrbox:(w,h)=>({width:Math.min(300,w*.85),height:Math.min(150,h*.45)})},t=>{const c=String(t).replace(/\D/g,'');if(isbnOk(c)){try{navigator.vibrate&&navigator.vibrate(40)}catch(_){}res(done(c))}},()=>{})}
+    catch(e){toast('Kamera nicht verfügbar – du kannst die ISBN auch eintippen.');res(done(''))}})}
+function editBook(id,owner,autoScan){
   const b=id?{...B[id]}:{title:'',author:'',genre:'roman',status:'ungelesen',stars:0,spice:0,note:'',color:'',cover:'',owner};cur=b;
   const rate=(n,ic,name,lbl)=>`<div class="rate" data-r="${name}" data-v="${n}" role="group" aria-label="${lbl}">${[1,2,3,4,5].map(i=>`<button type="button" data-v="${i}" aria-label="${i} ${lbl}"><svg viewBox="0 0 24 24" class="${i<=n?'':'off'}" aria-hidden="true">${ic}</svg></button>`).join('')}</div>`;
   openDlg(`<form id="bf"><div class="vg"><div><div id="cvbox">${cover(b)}</div>
    <div class="f">Cover<div class="up"><button type="button" class="btn small ghost" id="cvs">Cover suchen</button>${okid(b.cover)?'<button type="button" class="btn small ghost" id="cvx">Entfernen</button>':''}</div>
    <div class="picks" id="picks"></div></div></div>
    <div><h2>${id?'Buch bearbeiten':'Neues Buch'}</h2><p class="by">Regal von ${esc(P[b.owner]?.name||'')}</p>
+   <div class="isbnrow"><button type="button" class="btn small" id="scan">ISBN scannen</button><input name="isbn" inputmode="numeric" placeholder="oder ISBN eingeben" value="${esc(b.isbn||'')}" aria-label="ISBN"><button type="button" class="btn small ghost" id="isbngo">Suchen</button></div>
    <label class="f">Titel<input name="title" required maxlength="160" value="${esc(b.title)}"></label>
    <label class="f">Autor:in<input name="author" maxlength="120" value="${esc(b.author)}"></label>
    <label class="f">Genre<select name="genre">${Object.entries(GEN).map(([k,g])=>`<option value="${k}"${gk(b)===k?' selected':''}>${g.n}</option>`).join('')}</select></label>
@@ -688,6 +719,13 @@ function editBook(id,owner){
    ${id?also(b):''}
    <div class="row2"><div>${id?'<button type="button" class="btn small danger" data-delb>Aus dem Regal nehmen</button>':''}</div><div class="acts"><button type="button" class="btn small ghost" data-act="close">Abbrechen</button><button class="btn small">Speichern</button></div></div></form>`);
   const form=$('#bf'),fe=form.elements;let coverId=okid(b.cover)?b.cover:'',busy=false;
+  const fill=async raw=>{if(!isbnOk(raw))return toast('Das ist keine gültige ISBN.');fe.isbn.value=toIsbn13(raw);busy=true;toast('Suche Buch …');const r=await byIsbn(raw);busy=false;
+    if(!r.title)return toast('Zu dieser ISBN wurde nichts gefunden – trag Titel und Autor bitte selbst ein.');
+    fe.title.value=r.title;fe.author.value=r.author;if(r.genre&&GEN[r.genre])fe.genre.value=r.genre;if(r.desc)fe.blurb.value=r.desc;
+    if(r.cover){coverId=r.cover;manual=true;removed=false}redraw();thl&&thl();toast('Gefunden: '+r.title)};
+  $('#scan').onclick=async()=>{const c=await scanIsbn();if(c)fill(c)};
+  $('#isbngo').onclick=()=>fill(fe.isbn.value);fe.isbn.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();fill(fe.isbn.value)}});
+  if(autoScan)setTimeout(()=>$('#scan').click(),50);
   const redraw=()=>{$('#cvbox').innerHTML=cover({...b,title:fe.title.value||b.title,author:fe.author.value,genre:fe.genre.value,color:$('#bf [data-sw]').dataset.sw,cover:coverId})};
   fe.title.addEventListener('input',()=>{if(!coverId)redraw()});
   const thl=()=>{$('#thl').href='https://www.thalia.de/suche?sq='+encodeURIComponent((fe.title.value+' '+fe.author.value).trim())};thl();fe.title.addEventListener('input',thl);fe.author.addEventListener('input',thl);
@@ -705,7 +743,7 @@ function editBook(id,owner){
     pk.querySelectorAll('img').forEach(im=>im.onerror=()=>im.parentElement.remove());
     toast(us.length>1?'Tippe das richtige Cover an':'Cover gefunden');if(!coverId||!manual){coverId=us[0];redraw()}};
   form.onsubmit=async e=>{e.preventDefault();if(busy)return toast('Einen Moment, das Cover lädt noch …');const fd=new FormData(form);const g=n=>+$('#bf [data-r="'+n+'"]').dataset.v;
-    const nb={title:String(fd.get('title')).trim(),author:String(fd.get('author')).trim(),genre:GEN[fd.get('genre')]?fd.get('genre'):'roman',status:fd.get('status'),readAt:/^\d{4}-\d{2}-\d{2}$/.test(fd.get('readAt')||'')&&fd.get('status')==='gelesen'?fd.get('readAt'):'',stars:g('stars'),spice:g('spice'),note:String(fd.get('note')).trim(),blurb:String(fd.get('blurb')||'').trim().slice(0,3000),color:$('#bf [data-sw]').dataset.sw,cover:coverId,owner:b.owner,added:b.added||Date.now()};
+    const nb={isbn:isbnOk(fd.get('isbn'))?toIsbn13(fd.get('isbn')):'',title:String(fd.get('title')).trim(),author:String(fd.get('author')).trim(),genre:GEN[fd.get('genre')]?fd.get('genre'):'roman',status:fd.get('status'),readAt:/^\d{4}-\d{2}-\d{2}$/.test(fd.get('readAt')||'')&&fd.get('status')==='gelesen'?fd.get('readAt'):'',stars:g('stars'),spice:g('spice'),note:String(fd.get('note')).trim(),blurb:String(fd.get('blurb')||'').trim().slice(0,3000),color:$('#bf [data-sw]').dataset.sw,cover:coverId,owner:b.owner,added:b.added||Date.now()};
     if(!nb.title)return;const nid=id||uid();
     const changed=id&&(nt(nb.title)!==nt(b.title)||nt(nb.author)!==nt(b.author));
     if(!removed&&(!nb.cover||(changed&&!manual&&!/^data:/.test(nb.cover)))){toast('Suche Cover …');const inf=await findInfo(nb.title,nb.author);if(inf.cover||!nb.cover)nb.cover=inf.cover;if(inf.desc&&(!nb.blurb||!isDe(nb.blurb)))nb.blurb=inf.desc}
@@ -746,7 +784,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.edit){editBook(t.dataset.edit);return}
   if(t.dataset.copy){const b=B[$('#dlg').dataset.id];if(b&&me&&await put('books/'+uid(),{title:b.title,author:b.author,genre:gk(b),status:t.dataset.copy,stars:0,spice:0,note:'',color:b.color||'',cover:'',owner:me,added:Date.now()})){closeDlg();toast(t.dataset.copy==='wunsch'?'Auf deine Wunschliste gelegt':'In dein Regal gestellt')}return}
   const a=t.dataset.act,pid=pidNow();
-  if(a==='close')closeDlg();else if(a==='newp')editProfile();else if(a==='editp'&&pid)editProfile(pid);else if(a==='newb'&&pid)editBook(null,pid);
+  if(a==='close')closeDlg();else if(a==='newp')editProfile();else if(a==='editp'&&pid)editProfile(pid);else if(a==='newb'&&pid)editBook(null,pid);else if(a==='scanb'&&pid)editBook(null,pid,true);
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden)closeDlg();if(e.key==='Enter'&&e.target.matches('.cr'))viewBook(e.target.dataset.b);if(e.key==='Enter'&&e.target.matches('label.btn'))e.target.querySelector('input').click()});
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeDlg()});
