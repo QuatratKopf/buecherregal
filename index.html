@@ -294,8 +294,15 @@ function cluster(){if(clVer===dataVer)return;clVer=dataVer;CL=new Map();const re
     CL.set(b.id,c.id)}}
 const key=b=>{cluster();return CL.get(b.id)||'x'+b.id};
 const okc=c=>/^#[0-9a-f]{6}$/i.test(c||'');
-const okid=c=>/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(c||'')||/^https:\/\/covers\.openlibrary\.org\/b\/id\/\d+-[SML]\.jpg$/.test(c||'');
-async function findCover(title,author){try{const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),7000);const u='https://openlibrary.org/search.json?limit=5&fields=cover_i&title='+encodeURIComponent(title)+(author?'&author='+encodeURIComponent(author):'');const r=await fetch(u,{signal:ctl.signal});clearTimeout(t);const j=await r.json();const d=(j.docs||[]).find(x=>x.cover_i);return d?'https://covers.openlibrary.org/b/id/'+(+d.cover_i)+'-L.jpg':''}catch(e){return''}}
+const okid=c=>/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(c||'')||/^https:\/\/covers\.openlibrary\.org\/b\/id\/\d+-[SML]\.jpg$/.test(c||'')||/^https:\/\/books\.google\.com\/books\/(publisher\/)?content\?[A-Za-z0-9=&_\-]+$/.test(c||'');
+async function getJson(u){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),7000);try{const r=await fetch(u,{signal:ctl.signal});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(t)}}
+async function findCover(title,author){
+  const q='intitle:'+title+(author?' inauthor:'+author:'');
+  for(const u of ['https://www.googleapis.com/books/v1/volumes?maxResults=8&printType=books&q='+encodeURIComponent(q),'https://www.googleapis.com/books/v1/volumes?maxResults=8&printType=books&q='+encodeURIComponent(title+' '+(author||''))]){
+    const j=await getJson(u);const it=(j&&j.items||[]).find(x=>x.volumeInfo&&x.volumeInfo.imageLinks&&(x.volumeInfo.imageLinks.thumbnail||x.volumeInfo.imageLinks.smallThumbnail));
+    if(it){const l=it.volumeInfo.imageLinks;let c=String(l.thumbnail||l.smallThumbnail).replace(/^http:/,'https:').replace(/&edge=curl/,'').replace(/zoom=\d/,'zoom=1');if(okid(c))return c}}
+  const j=await getJson('https://openlibrary.org/search.json?limit=5&fields=cover_i&title='+encodeURIComponent(title)+(author?'&author='+encodeURIComponent(author):''));
+  const d=(j&&j.docs||[]).find(x=>x.cover_i);return d?'https://covers.openlibrary.org/b/id/'+(+d.cover_i)+'-L.jpg':''}
 const tried=new Set();
 const GEN={
  fantasy:{n:'Fantasy',p:['#1f3a2e','#183041','#2c4a3a','#24304a','#3a2f4d'],l:'#e0bd6e',d:'#5a3c14'},
