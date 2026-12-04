@@ -155,7 +155,7 @@ button.sp:hover,button.sp:focus-visible{transform:translateY(-8px)}
 .hdeco .stable{position:absolute;bottom:-10px;left:40%;width:calc(170px*var(--hz,1))}
 .hdeco .lampf{position:absolute;bottom:-6px;right:56%;height:calc(420px*var(--hz,1));width:auto}
 .hdeco .chair{position:absolute;bottom:-14px;right:-6%;width:calc(240px*var(--hz,1));filter:drop-shadow(0 6px 10px #0007)}
-@media(max-width:1100px){.hdeco{display:none}}
+@media(max-width:1100px){.stage:not(.roomview) .hdeco{display:none}}
 .newcase .plus{position:absolute;inset:0;display:grid;place-items:center;font:600 72px/1 'Cormorant Garamond',serif;color:#d6a84999;z-index:2}
 .hgrid{display:grid;grid-template-columns:1fr;gap:24px clamp(20px,4vw,60px);align-items:end;max-width:1240px;margin:0 auto;padding-top:clamp(24px,4vw,48px)}
 .hgrid h1{font-size:clamp(40px,5.6vw,64px);color:#f6e8c8;text-shadow:0 2px 20px #0008}
@@ -175,9 +175,13 @@ button.sp:hover,button.sp:focus-visible{transform:translateY(-8px)}
 .side .pet{position:absolute;right:20px;bottom:-22px;width:340px;filter:drop-shadow(0 4px 6px #0006)}
 .nook .lampf{position:absolute;left:0;bottom:-6px;height:600px;width:auto;z-index:1}
 .nook .chair{position:absolute;left:80px;bottom:-14px;width:350px;z-index:2;filter:drop-shadow(0 6px 10px #0007)}
-@media(max-width:1040px){.scene{grid-template-columns:minmax(0,1fr)}.side{display:none}}
+@media(max-width:1040px){.stage:not(.roomview) .scene{grid-template-columns:minmax(0,1fr)}.stage:not(.roomview) .side{display:none}}
 .newcase .plaque .nm{font-size:30px}
-@media(max-width:640px){.solo .crest .l,.solo .crest .r{display:none}.solo .crest{grid-template-columns:1fr}.solo .crest .lamp{justify-self:center}}
+@media(max-width:640px){.stage:not(.roomview) .solo .crest .l,.stage:not(.roomview) .solo .crest .r{display:none}.stage:not(.roomview) .solo .crest{grid-template-columns:1fr}.stage:not(.roomview) .solo .crest .lamp{justify-self:center}}
+.stagewrap{overflow:hidden;position:relative}.stage{transform-origin:50% 50%;transition:transform .7s cubic-bezier(.45,.05,.2,1),opacity .7s}.stage.roomview .hgrid{display:none}
+.roomview #shelves,.roomview .unit .mini *{pointer-events:none}.roomview .scene{cursor:zoom-in}.roomview .unit{cursor:zoom-in}
+.mhead{display:none;text-align:center;padding:18px 14px 6px}.mhead h1{font-size:34px;color:#f4e5c2}.mhead .htot{justify-content:center;margin-top:12px}.mhead .htot div{min-width:88px;padding:8px 10px}.mhead .htot b{font-size:26px}.mhead p{margin:8px 0 0;color:#d8c7a2;font-size:14px}
+.mob{display:none!important}@media(max-width:899px){.mob{display:inline-flex!important;align-items:center;justify-content:center}.has-room .mhead{display:block}}
 </style>
 
 <style>
@@ -520,8 +524,16 @@ function render(){
   if(focusQ){const i=$('#q');if(i){i.focus({preventScroll:true});i.setSelectionRange(pos,pos)}}
   if(scrollY!==sy)scrollTo(0,sy);
 }
-function fitHome(){const c=$('.cases');if(!c)return;const n=c.querySelectorAll('.unit').length,W=c.parentElement.clientWidth-(innerWidth>1100?560:40),nat=n*360+(n-1)*44,z=Math.max(1,Math.min(2,W/nat,(innerHeight-330)/640));c.style.zoom=z;c.style.maxWidth=z>1?nat+'px':'1240px';const hd=$('.hdeco');if(hd){const rr=c.getBoundingClientRect(),RR=c.parentElement.getBoundingClientRect(),side=rr.left-RR.left,dz=Math.min(z,(side-30)/310);hd.style.display=dz<.6?'none':'';c.parentElement.style.setProperty('--hz',Math.max(.6,dz))}}
-addEventListener('resize',()=>{if(!pidNow())fitHome()});
+let profMode='shelf';
+function fitStage(){const st=$('.stage');if(!st)return 1;const mob=innerWidth<900,rv=mob&&(st.dataset.kind==='home'||profMode==='room');
+  document.body.classList.toggle('has-room',mob&&st.dataset.kind==='home');
+  if(!rv){st.classList.remove('roomview');st.style.width='';st.style.zoom='';return 1}
+  st.classList.add('roomview');const w=+st.dataset.w||1500;st.style.width=w+'px';const z=st.parentElement.clientWidth/w;st.style.zoom=z;return z}
+function zoomTo(el,cb){const st=el.closest('.stage'),sz=parseFloat(st.style.zoom)||1,er=el.getBoundingClientRect(),sr=st.getBoundingClientRect();
+  const ox=(er.left+er.width/2-sr.left)/sr.width*100,oy=(er.top+er.height/2-sr.top)/sr.height*100,s=Math.min(innerWidth/er.width*.92,6);
+  st.style.transformOrigin=ox+'% '+oy+'%';st.style.transform='scale('+s+')';st.style.opacity='.35';setTimeout(cb,680)}
+function fitHome(){const c=$('.cases');if(!c)return;const rv=!!c.closest('.roomview'),n=c.querySelectorAll('.unit').length,W=c.parentElement.clientWidth-((innerWidth>1100||rv)?560:40),nat=n*360+(n-1)*44,z=Math.max(1,Math.min(2,W/nat,rv?9:(innerHeight-330)/640));c.style.zoom=z;c.style.maxWidth=z>1?nat+'px':'1240px';const hd=$('.hdeco');if(hd){const rr=c.getBoundingClientRect(),RR=c.parentElement.getBoundingClientRect(),stz=parseFloat(c.closest('.stage')?.style.zoom)||1,side=(rr.left-RR.left)/stz,dz=Math.min(z,(side-30)/310);hd.style.display=dz<.6?'none':'';c.parentElement.style.setProperty('--hz',Math.max(.6,dz))}}
+addEventListener('resize',()=>{fitStage();if(!pidNow())fitHome()});
 function home(){
   ro.disconnect();
   const ps=Object.values(P).sort((x,y)=>(x.created||0)-(y.created||0));
@@ -530,7 +542,8 @@ function home(){
   const mk=me&&P[me]?keysOf(me):null;
   const groups={};own.forEach(b=>{(groups[key(b)]??=[]).push(b)});
   const common=Object.values(groups).map(g=>[...new Map(g.map(b=>[b.owner,b])).values()]).filter(o=>o.length>1).sort((x,y)=>y.length-x.length||String(x[0].title).localeCompare(String(y[0].title)));
-  $('#main').innerHTML=`<div class="room home" style="--fab:${fabOf(P[me]||{})}"><div class="hgrid"><div><h1>Der Lesesaal</h1><p>${ps.length?`Die Kerzen brennen, der Tee ist warm. ${ps.length===1?'Ein Regal wartet':ps.length+' Regale warten'} – zieh ein Buch heraus.`:'Die Kerzen brennen, der Tee ist warm. Stell das erste Regal auf – ganz ohne Anmeldung.'}</p>
+  $('#main').innerHTML=`<div class="mhead"><h1>Der Lesesaal</h1><p>Tippe auf ein Regal, um hineinzuzoomen.</p><div class="htot"><div><b>${own.length}</b><span>Bücher</span></div><div><b>${readAll}</b><span>gelesen</span></div><div><b>${subAll}</b><span>SuB</span></div></div></div>
+  <div class="stagewrap"><div class="stage" data-kind="home" data-w="${Math.max(1400,(ps.length+1)*404+640)}"><div class="room home" style="--fab:${fabOf(P[me]||{})}"><div class="hgrid"><div><h1>Der Lesesaal</h1><p>${ps.length?`Die Kerzen brennen, der Tee ist warm. ${ps.length===1?'Ein Regal wartet':ps.length+' Regale warten'} – zieh ein Buch heraus.`:'Die Kerzen brennen, der Tee ist warm. Stell das erste Regal auf – ganz ohne Anmeldung.'}</p>
    <div class="htot"><div><b>${own.length}</b><span>Bücher</span></div><div><b>${readAll}</b><span>gelesen</span></div><div><b>${subAll}</b><span>auf dem SuB</span></div></div></div></div>
   <div class="hdeco" aria-hidden="true"><div class="hl">${FRAME(1)}${PLANT}${SIDETABLE}</div><div class="hr">${FRAME(0)}${FLOORLAMP}${CHAIR}</div></div>
   <div class="cases">${ps.map((p,i)=>{const bs=booksOf(p.id).sort((a,b)=>(a.added||0)-(b.added||0)),o=owned(bs),r=bs.filter(b=>b.status==='gelesen').length;
@@ -540,11 +553,11 @@ function home(){
       <div class="meta"><b>${r}</b> gelesen · Wunschliste <b>${bs.length-o.length}</b>${same!==null?` · <b>${same}</b> gemeinsam mit dir`:''}</div></button>`}).join('')}
     <button class="unit newcase" data-act="newp"><div class="mini"><div class="crest"><span class="l"></span><div class="lamp">${FIX}<div class="plaque"><div class="stars"><span>✦</span><span>✦</span></div>${MOON}<h2 class="nm">Neues Regal</h2>${DIV}<div class="ct">Profil anlegen<br>ohne Anmeldung</div></div></div><span class="r"></span></div>
       <div class="case"><div class="inside">${['','',''].map(()=>'<div class="row"></div>').join('<div class="plank"></div>')}<span class="plus">+</span></div><div class="plinth"></div></div></div><div class="meta">Tippen, um dein eigenes Regal aufzustellen</div></button>
-  </div></div><div class="floor"><div class="rug">${RUG}</div></div>
+  </div></div><div class="floor"><div class="rug">${RUG}</div></div></div></div>
   ${common.length?`<section class="band"><div class="wrap"><h2 class="sub">Gemeinsame Bücher</h2>
    <div class="common">${common.map(o=>{const b=o[0];return`<div class="cr" role="button" tabindex="0" data-b="${esc(b.id)}"><span class="chip" style="--c:${col(b)}"></span><div><div class="t">${esc(b.title)}</div><div class="a">${esc(b.author)}</div></div><span class="cnt">${o.length}×</span><div class="who">bei ${o.map(x=>esc(P[x.owner].name)).join(', ')}</div></div>`}).join('')}</div>
   </div></section>`:''}`;
-  fitHome();
+  fitStage();fitHome();
 }
 let shelfPid='',shelfExtra='';
 function profile(pid){
@@ -556,16 +569,16 @@ function profile(pid){
   const tab=(k,l,n)=>`<button class="tab" data-tab="${k}" aria-pressed="${filter===k}">${l}<small>${n}</small></button>`;
   shelfExtra=`<div class="ct" style="font-size:15px;margin-top:2px">Gelesen: ${r} (${new Date().getFullYear()}: ${bs.filter(b=>b.status==='gelesen'&&yearOf(b)===new Date().getFullYear()).length}) · Wunschliste: ${w}${same!==null?` · gemeinsam mit dir: ${same}`:''}</div><div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>${pct} %</span></div>`;
   $('#main').innerHTML=`<section class="band" style="padding-bottom:6px"><div class="wrap">
-   <div class="ph"><button class="back" data-go="">← Zurück in den Lesesaal</button><div class="acts"><button class="btn" data-act="newb">+ Buch einstellen</button><button class="btn ghost" data-act="scanb">ISBN scannen</button><button class="btn ghost" data-act="editp">Profil bearbeiten</button></div></div>
+   <div class="ph"><button class="back" data-go="">← Zurück in den Lesesaal</button><div class="acts"><button class="btn" data-act="newb">+ Buch einstellen</button><button class="btn ghost" data-act="scanb">ISBN scannen</button><button class="btn ghost mob" data-act="roomview">${profMode==='room'?'Zum Regal':'Ganzer Raum'}</button><button class="btn ghost" data-act="editp">Profil bearbeiten</button></div></div>
    <div class="tools"><div class="tabs" role="group" aria-label="Filter">${tab('alle','Alle',o.length)}${tab('gelesen','Gelesen',r)}${tab('ungelesen','SuB',sub)}${tab('wunsch','Wunschliste',w)}</div>
     <div class="filt"><input id="q" type="search" placeholder="Titel oder Autor suchen" value="${esc(q)}" aria-label="Suchen"><select id="sort" aria-label="Sortierung">
     ${[['eigen','Eigene Reihenfolge'],['neu','Zuletzt eingestellt'],['titel','Titel A–Z'],['autor','Autor A–Z'],['sterne','Beste Bewertung'],['spice','Meiste Chilis'],['gelesenam','Zuletzt gelesen'],['genre','Nach Genre'],['farbe','Nach Farbe']].map(([v,l])=>`<option value="${v}"${sort===v?' selected':''}>${l}</option>`).join('')}</select>
     ${(()=>{const now=new Date().getFullYear(),ys=[...new Set(bs.map(yearOf).filter(Boolean).concat([now,now-1]))].sort((a,b)=>b-a);return`<select id="yf" aria-label="Gelesen im Jahr"><option value="">Jedes Jahr</option>${ys.map(y=>`<option value="${y}"${yf===String(y)?' selected':''}>${y===now?'Dieses Jahr':y===now-1?'Letztes Jahr':'Gelesen '+y}</option>`).join('')}</select>`})()}
     <select id="gf" aria-label="Genre"><option value="">Alle Genres</option>${Object.entries(GEN).map(([k,g])=>`<option value="${k}"${gf===k?' selected':''}>${g.n}</option>`).join('')}</select></div></div>
   </div></section>
-  <div class="room"><div class="scene" id="scene" style="--fab:${fabOf(p)}"><div class="side left"><div class="win">${WINDOW()}</div>${PETBED(p.pet)}</div><div class="shelves" id="shelves"></div><div class="side nook">${FLOORLAMP}${CHAIR}</div></div></div>
-  <div class="floor"><div class="rug">${RUG}</div></div>`;
-  shelves(pid);
+  <div class="stagewrap"><div class="stage" data-kind="prof" data-w="1640"><div class="room"><div class="scene" id="scene" style="--fab:${fabOf(p)}"><div class="side left"><div class="win">${WINDOW()}</div>${PETBED(p.pet)}</div><div class="shelves" id="shelves"></div><div class="side nook">${FLOORLAMP}${CHAIR}</div></div></div>
+  <div class="floor"><div class="rug">${RUG}</div></div></div></div>`;
+  fitStage();shelves(pid);
 }
 const hue=c=>{const n=parseInt(c.slice(1),16),r=n>>16,g=(n>>8)&255,bl=n&255,mx=Math.max(r,g,bl),mn=Math.min(r,g,bl);if(mx===mn)return 400+mx;let h=mx===r?(g-bl)/(mx-mn):mx===g?2+(bl-r)/(mx-mn):4+(r-g)/(mx-mn);return(h*60+360)%360};
 function cmp(k,p){const ord=new Map((Array.isArray(p.order)?p.order:[]).map((id,i)=>[id,i]));
@@ -593,7 +606,7 @@ function packRows(p,list,cW){
 function layout(){
   const sc=$('#scene'),box=$('#shelves');if(!sc||!box)return;const p=P[shelfPid];if(!p)return;
   const SW=sc.clientWidth;if(SW<=0||SW===lastW)return;lastW=SW;
-  const side=matchMedia('(min-width:1041px)').matches,GAP=48;
+  const sdEl=sc.querySelector('.side'),side=!!sdEl&&getComputedStyle(sdEl).display!=='none',GAP=48;
   const dl=shelfDeco,pack=cW=>packRows(p,shelfList,cW);
   let caseW=Math.min(640,SW-(side?400:0)),rows=pack(caseW);
   if(rows.length>3&&caseW<640){caseW=640;rows=pack(640)}
@@ -789,18 +802,20 @@ function setMe(v){me=v;try{localStorage.setItem('regal-me',v)}catch(e){}render()
 document.addEventListener('click',async e=>{
   if(suppressClick){e.preventDefault();e.stopPropagation();return}
   if(e.target.closest('#dlg .flip,#dlg [data-flip]')){const fl=$('#dlg .flip');if(fl){fl.classList.toggle('turned');$('#dlg [data-flip]').textContent=fl.classList.contains('turned')?'Vorderseite':'Umdrehen'}return}
+  if(!e.target.closest('#dlg,.tools,.ph')){const sc=e.target.closest('.roomview .scene');if(sc){const so=[...sc.querySelectorAll('.solo')].find(x=>{const r=x.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right})||sc.querySelector('.solo');if(so){zoomTo(so,()=>{profMode='shelf';const p=pidNow();if(p){profile(p);$('.stagewrap')?.scrollIntoView({block:'start'})}})}return}}
   const t=e.target.closest('[data-go],[data-act],[data-b],[data-tab],[data-edit],[data-copy],[data-gk],[data-d],.rate button,.sw button');if(!t)return;
   if(t.dataset.d){t.setAttribute('aria-pressed',t.getAttribute('aria-pressed')!=='true');return}
   if(t.dataset.gk){gf=gf===t.dataset.gk?'':t.dataset.gk;const p=pidNow();if(p)profile(p);return}
   if(t.matches('.rate button')){const g=t.parentElement,v=+t.dataset.v===+g.dataset.v?0:+t.dataset.v;g.dataset.v=v;g.querySelectorAll('svg').forEach((s,i)=>s.classList.toggle('off',i>=v));return}
   if(t.matches('.sw button')){const g=t.parentElement;g.dataset.sw=t.dataset.c;g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===t));return}
-  if(t.dataset.go!==undefined){location.hash=t.dataset.go;q='';filter='alle';gf='';yf='';sort='';scrollTo(0,0);return}
+  if(t.dataset.go&&t.classList.contains('unit')&&t.closest('.roomview')){profMode='shelf';zoomTo(t,()=>{location.hash=t.dataset.go;q='';filter='alle';gf='';yf='';sort='';scrollTo(0,0)});return}
+  if(t.dataset.go!==undefined){profMode='shelf';location.hash=t.dataset.go;q='';filter='alle';gf='';yf='';sort='';scrollTo(0,0);return}
   if(t.dataset.b){viewBook(t.dataset.b);return}
   if(t.dataset.tab){filter=t.dataset.tab;document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',x===t));shelves(pidNow());return}
   if(t.dataset.edit){editBook(t.dataset.edit);return}
   if(t.dataset.copy){const b=B[$('#dlg').dataset.id];if(b&&me&&await put('books/'+uid(),{title:b.title,author:b.author,genre:gk(b),status:t.dataset.copy,stars:0,spice:0,note:'',color:b.color||'',cover:'',owner:me,added:Date.now()})){closeDlg();toast(t.dataset.copy==='wunsch'?'Auf deine Wunschliste gelegt':'In dein Regal gestellt')}return}
   const a=t.dataset.act,pid=pidNow();
-  if(a==='close')closeDlg();else if(a==='newp')editProfile();else if(a==='editp'&&pid)editProfile(pid);else if(a==='newb'&&pid)editBook(null,pid);else if(a==='scanb'&&pid)editBook(null,pid,true);
+  if(a==='close')closeDlg();else if(a==='newp')editProfile();else if(a==='editp'&&pid)editProfile(pid);else if(a==='newb'&&pid)editBook(null,pid);else if(a==='scanb'&&pid)editBook(null,pid,true);else if(a==='roomview'&&pid){profMode=profMode==='room'?'shelf':'room';profile(pid);$('.stagewrap')?.scrollIntoView({block:'start',behavior:'smooth'})}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden)closeDlg();if(e.key==='Enter'&&e.target.matches('.cr'))viewBook(e.target.dataset.b);if(e.key==='Enter'&&e.target.matches('label.btn'))e.target.querySelector('input').click()});
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeDlg()});
