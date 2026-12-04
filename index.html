@@ -31,16 +31,10 @@ button,input,select,textarea{font:inherit}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-/* ======= HIER DEINE FIREBASE-DATEN EINFÜGEN (Firebase-Konsole → Projekteinstellungen → Deine Apps → Web-App) ======= */
 const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyCcjv1vpHwxIbvkP9hwhMt8bBUgEkkwMRg",
-  authDomain: "buecherregal-5064b.firebaseapp.com",
   projectId: "buecherregal-5064b",
-  storageBucket: "buecherregal-5064b.firebasestorage.app",
-  messagingSenderId: "225853785389",
   appId: "1:225853785389:web:530bfba7091c7d29abffa4"
 };
-/* ================================================================================================================ */
 </script>
 </head>
 <body>
@@ -831,8 +825,8 @@ addEventListener('hashchange',render);
 /* Start */
 render();status('Die Kerzen werden angezündet …');
 (async()=>{
-  try{if(!window.firebase||/HIER_EINFUEGEN/.test(FIREBASE_CONFIG.apiKey))throw 0;firebase.initializeApp(FIREBASE_CONFIG);db=firebase.firestore()}catch(e){db=null}
-  if(!db){loaded=2;status('Vorschau-Modus: Firebase ist noch nicht eingerichtet – Änderungen werden nicht gespeichert. Trage oben in der Datei deine Firebase-Daten ein.');render();return}
+  try{if(window.firebase){firebase.initializeApp(FIREBASE_CONFIG);db=firebase.firestore()}}catch(e){db=null}
+  if(!db){loaded=2;status('Vorschau-Modus: Firebase ist nicht verfügbar – Änderungen werden nicht gespeichert.');render();return}
   timer=setTimeout(()=>status('Die Datenbank antwortet gerade nicht – Inhalte könnten veraltet sein.'),10000);
   const done=()=>{loaded++;if(loaded>=2){clearTimeout(timer);status('')}};
   const err=e=>{clearTimeout(timer);status(e.code==='permission-denied'?'Kein Zugriff auf die Daten – bitte die Firebase-Regeln prüfen.':'Die Daten konnten nicht geladen werden.')};
