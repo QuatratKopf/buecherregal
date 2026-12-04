@@ -221,7 +221,7 @@ button.sp:hover,button.sp:focus-visible{transform:translateY(-8px)}
 .dw.dragging{opacity:.35}.dw.drop-l{box-shadow:-5px 0 0 -1px #f0cf7a}.dw.drop-r{box-shadow:5px 0 0 -1px #f0cf7a}
 .dw.ghost{position:fixed;z-index:50;pointer-events:none;transform:rotate(-4deg)}.dw .ivy{margin-bottom:-34px}
 .sp.ghost{position:fixed;z-index:50;pointer-events:none;margin:0;transform:rotate(5deg) scale(1.04);box-shadow:8px 10px 18px #000a}
-body.dragmode{user-select:none;cursor:grabbing}body.dragmode *{cursor:grabbing!important}
+#shelves .dw.picked{filter:drop-shadow(0 0 5px #f3d27a) drop-shadow(0 0 2px #fff6d6);animation:bob .8s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-4px)}}body.picking #shelves .row{outline:1px dashed #d6a84955;outline-offset:-3px;cursor:copy}body.dragmode{user-select:none;cursor:grabbing}body.dragmode *{cursor:grabbing!important}
 .hint2{margin:10px 0 0;font-size:13px;color:#cbbb99}
 .solo .plaque{min-width:min(320px,70vw);max-width:420px}.solo .plaque .ct{font-size:19px}
 .prog{display:flex;gap:10px;align-items:center;font-size:13px;color:#5d4a30;margin-top:4px}
@@ -649,6 +649,7 @@ function layout(){
 }
 const ro=new ResizeObserver(()=>layout());
 /* Bücher mit der Maus umstellen */
+let picked=null;function unpick(){if(picked)picked.classList.remove('picked');picked=null;document.body.classList.remove('picking')}
 function clearDrop(){document.querySelectorAll('.drop-l,.drop-r').forEach(x=>x.classList.remove('drop-l','drop-r'))}
 let pd=null,suppressClick=false;
 const tokEl='#shelves [data-tok]';
@@ -658,9 +659,9 @@ function moveDrag(x,y){pd.vy=y>innerHeight-70?12:y<70?-12:0;const r0=pd.t.getBou
   if(t&&t.dataset.tok!==pd.id){const r=t.getBoundingClientRect();t.classList.add(x<r.left+r.width/2?'drop-l':'drop-r')}}
 document.addEventListener('pointerdown',e=>{if(e.button!==0)return;const t=e.target.closest(tokEl);if(!t)return;const touch=e.pointerType==='touch';if(!touch)e.preventDefault();
   pd={t,id:t.dataset.tok,x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,on:false,g:null,touch};
-  if(touch){const me2=pd;pd.timer=setTimeout(()=>{if(pd===me2&&!pd.on){startDrag(pd.lx,pd.ly);try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}}},380)}});
+  if(touch){const me2=pd;pd.timer=setTimeout(()=>{if(pd===me2&&!pd.on){startDrag(pd.lx,pd.ly);try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}}},300)}});
 document.addEventListener('pointermove',e=>{if(!pd)return;pd.lx=e.clientX;pd.ly=e.clientY;
-  if(!pd.on){if(Math.hypot(e.clientX-pd.x,e.clientY-pd.y)<(pd.touch?10:6))return;if(pd.touch){clearTimeout(pd.timer);pd=null;return}startDrag(e.clientX,e.clientY);return}
+  if(!pd.on){if(Math.hypot(e.clientX-pd.x,e.clientY-pd.y)<(pd.touch?14:6))return;if(pd.touch){clearTimeout(pd.timer);pd=null;return}startDrag(e.clientX,e.clientY);return}
   moveDrag(e.clientX,e.clientY)});
 document.addEventListener('touchmove',e=>{if(pd&&pd.on)e.preventDefault()},{passive:false});
 document.addEventListener('contextmenu',e=>{if(pd||e.target.closest(tokEl))e.preventDefault()});
@@ -824,7 +825,7 @@ function editProfile(pid){
    <div class="f">Symbol auf dem Schild<div class="sw" id="sym" data-sw="${SYM[p.sym]?p.sym:'moon'}">${Object.keys(SYM).map(k=>`<button type="button" data-c="${k}" style="--c:#f1e7d3;width:44px;height:44px;display:grid;place-items:center" aria-label="${SYMN[k]}" title="${SYMN[k]}" aria-pressed="${(SYM[p.sym]?p.sym:'moon')===k}"><svg viewBox="0 0 30 30" width="24" height="24"><path d="${SYM[k]}" fill="url(#gGold)"/></svg></button>`).join('')}</div></div>
    <div class="f">Stofffarbe für Sessel &amp; Vorhänge<div class="sw" id="fab" data-sw="${FABRICS[p.fab]?p.fab:'rose'}">${Object.entries(FABRICS).map(([k,[n,c]])=>`<button type="button" data-c="${k}" style="--c:${c};width:44px;height:44px;border-radius:50%" aria-label="${n}" title="${n}" aria-pressed="${(FABRICS[p.fab]?p.fab:'rose')===k}"></button>`).join('')}</div></div>
    <div class="f">Haustier im Körbchen unter dem Fenster<div class="sw petsw" id="pet" data-sw="${PETS[p.pet]!==undefined?(p.pet||''):''}">${Object.entries(PETS).map(([k,n])=>`<button type="button" data-c="${k}" aria-pressed="${(p.pet||'')===k}">${k?PETBED(k):'<span class="nopet">–</span>'}<span>${n}</span></button>`).join('')}</div></div>
-   <div class="f">Deko in deinem Regal <span class="hint">Tippe an, was bei dir stehen soll – in dieser Reihenfolge wird verteilt.</span><div class="dk">${Object.keys(DECO).map(k=>`<button type="button" data-d="${k}" aria-pressed="${decoOf(p).includes(k)}"><span>${DECO[k](.42)}</span>${DECON[k]}</button>`).join('')}</div></div>
+   <div class="f">Deko in deinem Regal <span class="hint">Tippe an, was bei dir stehen soll. Umstellen kannst du sie direkt im Regal: Deko antippen, dann die neue Stelle antippen.</span><div class="dk">${Object.keys(DECO).map(k=>`<button type="button" data-d="${k}" aria-pressed="${decoOf(p).includes(k)}"><span>${DECO[k](.42)}</span>${DECON[k]}</button>`).join('')}</div></div>
    <div class="row2"><div>${pid?'<button type="button" class="btn small danger" data-delp>Profil löschen</button>':''}</div><div class="acts"><button type="button" class="btn small ghost" data-act="close">Abbrechen</button><button class="btn small">Speichern</button></div></div></form>`);
   $('#pf').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
     const np={name:String(f.get('name')).trim(),paint:$('#paint').dataset.sw,fab:$('#fab').dataset.sw,pet:PETS[$('#pet').dataset.sw]!==undefined?$('#pet').dataset.sw:'',sym:$('#sym').dataset.sw,deco:[...$('#pf .dk').querySelectorAll('[aria-pressed=true]')].map(x=>x.dataset.d),created:p.created||Date.now()};
@@ -836,6 +837,9 @@ function setMe(v){me=v;try{localStorage.setItem('regal-me',v)}catch(e){}render()
 /* Ereignisse */
 document.addEventListener('click',async e=>{
   if(suppressClick){e.preventDefault();e.stopPropagation();return}
+  {const dw=e.target.closest('#shelves .dw');
+   if(picked){const pk=picked;unpick();if(dw===pk)return;if(e.target.closest('#shelves .row')){e.preventDefault();dropAt(e.target,e.clientX,pk.dataset.tok);return}}
+   else if(dw){picked=dw;dw.classList.add('picked');document.body.classList.add('picking');toast('Jetzt auf die Stelle tippen, wo die Deko hin soll');return}}
   if(e.target.closest('#dlg .flip,#dlg [data-flip]')){const fl=$('#dlg .flip');if(fl){fl.classList.toggle('turned');$('#dlg [data-flip]').textContent=fl.classList.contains('turned')?'Vorderseite':'Umdrehen'}return}
   if(!e.target.closest('#dlg,.tools,.ph')){const sc=e.target.closest('.roomview .scene');if(sc){const so=[...sc.querySelectorAll('.solo')].find(x=>{const r=x.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right})||sc.querySelector('.solo');if(so){zoomTo(so,()=>{profMode='shelf';const p=pidNow();if(p){profile(p);$('.stagewrap')?.scrollIntoView({block:'start'})}})}return}}
   const t=e.target.closest('[data-go],[data-act],[data-b],[data-tab],[data-edit],[data-copy],[data-gk],[data-d],.rate button,.sw button');if(!t)return;
