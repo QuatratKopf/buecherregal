@@ -180,7 +180,7 @@ button.sp:hover,button.sp:focus-visible{transform:translateY(-8px)}
 @media(max-width:1040px){.stage:not(.roomview) .scene{grid-template-columns:minmax(0,1fr)}.stage:not(.roomview) .side{display:none}}
 .newcase .plaque .nm{font-size:30px}
 @media(max-width:640px){.stage:not(.roomview) .solo .crest .l,.stage:not(.roomview) .solo .crest .r{display:none}.stage:not(.roomview) .solo .crest{grid-template-columns:1fr}.stage:not(.roomview) .solo .crest .lamp{justify-self:center}}
-.stagewrap{overflow:hidden;position:relative}.stage{transform-origin:50% 50%;transition:transform .7s cubic-bezier(.45,.05,.2,1),opacity .7s}.stage.roomview .hgrid{display:none}.stage.roomview .room.home{display:flex;flex-direction:column;justify-content:flex-end}.stage.roomview .cases{margin:0 auto;display:flex;flex-wrap:wrap;justify-content:center;gap:34px 44px}.stage.roomview .unit{width:360px}.stage.por .hdeco .frame{display:none}
+.stagewrap{overflow:hidden;position:relative}.stage{transform-origin:50% 50%;transition:transform .7s cubic-bezier(.45,.05,.2,1),opacity .7s}.stage.roomview .hgrid{display:none}.stage.roomview .room.home{display:flex;flex-direction:column;justify-content:flex-end}.stage.roomview .cases{margin:0 auto;display:flex;flex-wrap:wrap;justify-content:center;gap:34px 44px}.stage.roomview .unit{width:360px}.stage.por .hdeco .frame{display:none}.stage.roomview .side>*{zoom:var(--ss,1)}.stage.roomview .room{display:flex;flex-direction:column;justify-content:flex-end}
 .roomview #shelves,.roomview .unit .mini *{pointer-events:none}.roomview .scene{cursor:zoom-in}.roomview .unit{cursor:zoom-in}
 .mhead{display:none;text-align:center;padding:18px 14px 6px}.mhead h1{font-size:34px;color:#f4e5c2}.mhead .htot{justify-content:center;margin-top:12px}.mhead .htot div{min-width:88px;padding:8px 10px}.mhead .htot b{font-size:26px}.mhead p{margin:8px 0 0;color:#d8c7a2;font-size:14px}
 .mob{display:none!important}
@@ -533,8 +533,15 @@ function fitStage(){const st=$('.stage');if(!st)return 1;const mob=innerWidth<90
   document.body.classList.toggle('has-room',mob&&st.dataset.kind==='home');
   const cs=st.querySelector('.cases'),rm=st.querySelector('.room');if(cs)cs.style.width='';if(rm)rm.style.minHeight='';
   if(!rv){st.classList.remove('roomview','por');st.style.width='';st.style.zoom='';return 1}
-  st.classList.add('roomview');if(cs)return fillRoom(st,cs,rm);const w=+st.dataset.w||1500;st.style.width=w+'px';const z=st.parentElement.clientWidth/w;st.style.zoom=z;return z}
-function fillRoom(st,cs,rm){const wr=st.parentElement,aw=wr.clientWidth,ah=Math.max(320,innerHeight-(wr.getBoundingClientRect().top+scrollY)-6),n=cs.querySelectorAll('.unit').length,por=aw<ah,Rof=k=>!por?640:n%k?120:300;st.style.zoom=1;cs.style.rowGap='';st.classList.toggle('por',por);let best=null;
+  st.classList.add('roomview');if(cs)return fillRoom(st,cs,rm);return fillProf(st,rm)}
+let fitting=0;
+function fillProf(st,rm){const sc=st.querySelector('.scene'),wr=st.parentElement,aw=wr.clientWidth,ah=Math.max(300,stableH()-(wr.getBoundingClientRect().top+scrollY)-6),w0=+st.dataset.w||1640;fitting=1;
+  const setW=w=>{st.style.width=w+'px';if(sc){layout();const cw=parseFloat(sc.style.getPropertyValue('--cw'))||640;sc.style.setProperty('--ss',Math.min(1,Math.max(.5,((w-cw)/2-40)/360)))}};
+  st.style.zoom=1;setW(w0);let w=w0;
+  if(aw<ah&&sc){const H=st.offsetHeight,cw=parseFloat(sc.style.getPropertyValue('--cw'))||640;w=Math.round(Math.max(cw+520,Math.min(w0,aw*H/ah)));if(w!==w0)setW(w)}
+  const z=aw/w,ex=ah/z-st.offsetHeight;if(ex>0)rm.style.minHeight=rm.offsetHeight+ex+'px';st.style.zoom=z;fitting=0;return z}
+function stableH(){let p=document.getElementById('svh');if(!p){p=document.createElement('div');p.id='svh';p.style.cssText='position:absolute;top:0;left:0;width:1px;height:100vh;height:100svh;visibility:hidden;pointer-events:none';document.body.appendChild(p)}return p.offsetHeight||innerHeight}
+function fillRoom(st,cs,rm){const wr=st.parentElement,aw=wr.clientWidth,ah=Math.max(320,stableH()-(wr.getBoundingClientRect().top+scrollY)-6),n=cs.querySelectorAll('.unit').length,por=aw<ah,Rof=k=>!por?640:n%k?120:300;st.style.zoom=1;cs.style.rowGap='';st.classList.toggle('por',por);let best=null;
   for(let k=n;k>=Math.min(2,n);k--){const w=k*404-44+Rof(k);st.style.width=w+'px';cs.style.width=k*404-44+'px';fitHome();const z=Math.min(aw/w,ah/st.offsetHeight);if(!best||z>best.z*1.02)best={k,z}}
   const k=best.k,z=best.z,rows=Math.ceil(n/k),W=aw/z;cs.style.width=k*404-44+'px';st.style.width=W+'px';fitHome();
   const hd=st.querySelector('.hdeco');if(hd&&por){const last=n-(rows-1)*k,free=(W-(last*404-44))/2,hz=Math.min(1,(free-30)/290);hd.style.display=hz<.3?'none':'';rm.style.setProperty('--hz',Math.max(.3,hz))}
@@ -544,7 +551,7 @@ function zoomTo(el,cb){const st=el.closest('.stage'),sz=parseFloat(st.style.zoom
   const ox=(er.left+er.width/2-sr.left)/sr.width*100,oy=(er.top+er.height/2-sr.top)/sr.height*100,s=Math.min(innerWidth/er.width*.92,6);
   st.style.transformOrigin=ox+'% '+oy+'%';st.style.transform='scale('+s+')';st.style.opacity='.35';setTimeout(cb,680)}
 function fitHome(){const c=$('.cases');if(!c)return;const rv=!!c.closest('.roomview'),n=c.querySelectorAll('.unit').length,W=c.parentElement.clientWidth-((innerWidth>1100||rv)?560:40),nat=n*360+(n-1)*44,z=rv?1:Math.max(1,Math.min(2,W/nat,(innerHeight-330)/640));c.style.zoom=z;c.style.maxWidth=rv?'none':z>1?nat+'px':'1240px';const hd=$('.hdeco');if(hd&&!c.closest('.por')){const rr=c.getBoundingClientRect(),RR=c.parentElement.getBoundingClientRect(),stz=parseFloat(c.closest('.stage')?.style.zoom)||1,side=(rr.left-RR.left)/stz,dz=Math.min(z,(side-30)/310);hd.style.display=dz<(rv?.3:.6)?'none':'';c.parentElement.style.setProperty('--hz',Math.max(rv?.4:.6,dz))}}
-addEventListener('resize',()=>{fitStage();if(!pidNow())fitHome()});
+let rzW=innerWidth,rzH=innerHeight;addEventListener('resize',()=>{const mob=innerWidth<900;if(mob&&innerWidth===rzW&&Math.abs(innerHeight-rzH)<160)return;rzW=innerWidth;rzH=innerHeight;fitStage();if(!pidNow())fitHome()});
 function home(){
   ro.disconnect();
   const ps=Object.values(P).sort((x,y)=>(x.created||0)-(y.created||0));
@@ -619,10 +626,10 @@ function layout(){
   const SW=sc.clientWidth;if(SW<=0||SW===lastW)return;lastW=SW;
   const sdEl=sc.querySelector('.side'),side=!!sdEl&&getComputedStyle(sdEl).display!=='none',GAP=48;
   const dl=shelfDeco,pack=cW=>packRows(p,shelfList,cW);
-  let caseW=Math.min(640,SW-(side?400:0)),rows=pack(caseW);
+  const rvw=!!sc.closest('.roomview');let caseW=rvw?640:Math.min(640,SW-(side?400:0)),rows=pack(caseW);
   if(rows.length>3&&caseW<640){caseW=640;rows=pack(640)}
   const nCase=rows.length/3,avail=nCase>1?SW-(side?240:0):SW-(side?400:0);
-  let perLine=nCase,z=Math.min(1,avail/(nCase*(caseW+GAP)-GAP));
+  let perLine=nCase,z=rvw?1:Math.min(1,avail/(nCase*(caseW+GAP)-GAP));
   if(z<.5){perLine=Math.max(1,Math.floor((avail/.5+GAP)/(caseW+GAP)));z=Math.min(1,avail/(perLine*(caseW+GAP)-GAP))}
   const cw=Math.ceil((Math.min(nCase,perLine)*(caseW+GAP)-GAP)*z);
   sc.style.setProperty('--cw',(cw+4)+'px');
@@ -638,6 +645,7 @@ function layout(){
     const one=`<div class="solo" style="width:${caseW}px">${crest}<div class="case" style="--paint:${paintOf(p)}"><div class="inside">${rs}</div><div class="plinth"></div></div></div>`;
     if(c%perLine===0)lines.push([]);lines.at(-1).push(one)}
   box.innerHTML=lines.map(l=>`<div class="sline" style="zoom:${z.toFixed(4)}">${l.join('')}</div>`).join('<div class="midfloor"></div>');
+  if(!fitting&&$('.stage.roomview .scene'))requestAnimationFrame(()=>{if(!fitting&&$('.stage.roomview .scene'))fitStage()});
 }
 const ro=new ResizeObserver(()=>layout());
 /* Bücher mit der Maus umstellen */
