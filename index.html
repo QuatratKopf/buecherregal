@@ -328,6 +328,7 @@ const okid=c=>/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(c||''
 const dnbCover=i=>'https://portal.dnb.de/opac/mvb/cover?isbn='+i;
 const spiceOf=t=>{const m=/spice[\s-]*level\s*:?\s*(\d)\s*(von|\/|of)\s*5/i.exec(t||'');return m?Math.min(5,+m[1]):0};
 const noSpice=t=>String(t||'').replace(/\n?\s*spice[\s-]*level\s*:?\s*\d\s*(von|\/|of)\s*5\.?\s*/ig,'\n').trim();
+async function libJson(q){const a=await getJson('/api/isbn?'+q);return a&&typeof a==='object'&&'found' in a?a:await getJson('/.netlify/functions/isbn?'+q)}
 async function getJson(u){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),7000);try{const r=await fetch(u,{signal:ctl.signal});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(t)}}
 async function findCovers(title,author){
   const tn=nt(title),last=nt(String(author||'').trim().split(/\s+/).pop()),out=[],seen=new Set();let bestD=-1;lastDesc='';
@@ -347,7 +348,7 @@ async function findCovers(title,author){
   for(const d of (j&&j.docs)||[]){if(!d.cover_i||!authOk(d.author_name))continue;const ts=tScore(d.title||'');if(ts)add('https://covers.openlibrary.org/b/id/'+(+d.cover_i)+'-L.jpg',ts+(last?1:0)-.2)}
   if(!lastDesc){const d=((j&&j.docs)||[]).find(d=>d.key&&authOk(d.author_name)&&tScore(d.title||''));
     if(d&&/^\/works\/OL\w+$/.test(d.key)){const w=await getJson('https://openlibrary.org'+d.key+'.json');const ds=w&&(typeof w.description==='string'?w.description:w.description&&w.description.value);if(ds&&isDe(cleanDesc(ds)))lastDesc=cleanDesc(ds)}}
-  if(!lastDesc||!out.length){const dn=await getJson('/.netlify/functions/isbn?t='+encodeURIComponent(title)+'&a='+encodeURIComponent(author||''));
+  if(!lastDesc||!out.length){const dn=await libJson('t='+encodeURIComponent(title)+'&a='+encodeURIComponent(author||''));
     if(dn&&dn.found&&tScore(dn.title)&&authOk([dn.author])){if(!lastDesc&&dn.blurb)lastDesc=noSpice(cleanDesc(dn.blurb));if(dn.isbn)add(dnbCover(dn.isbn),.5)}}
   return out.sort((a,b)=>b.score-a.score).map(x=>x.url).slice(0,8)}
 async function findCover(title,author){return (await findCovers(title,author))[0]||''}
@@ -699,7 +700,7 @@ function genreFrom(cats,t){const x=(cats||[]).join(' ').toLowerCase()+' '+String
   if(/thriller|crime|mystery|detective|krimi|suspense/.test(x))return'krimi';if(/juvenile|young adult|jugend|kinder/.test(x))return'jugend';if(/romance|liebesroman/.test(x))return'romance';
   if(/classic|klassiker/.test(x))return'klassiker';if(/biography|history|science|business|cooking|self-help|psychology|philosophy|nonfiction|sachbuch|health|travel|religion|education/.test(x))return'sachbuch';return''}
 async function byIsbn(raw){const isbn=toIsbn13(raw),r={isbn,title:'',author:'',cover:'',desc:'',genre:'',spice:0};
-  const dn=await getJson('/.netlify/functions/isbn?isbn='+isbn);
+  const dn=await libJson('isbn='+isbn);
   if(dn&&dn.found){r.title=dn.title;r.author=dn.author;if(dn.blurb){r.spice=spiceOf(dn.blurb);r.desc=noSpice(dn.blurb)}}
   const j=await getJson('https://www.googleapis.com/books/v1/volumes?q=isbn:'+isbn);
   const v=(j&&j.items||[]).map(i=>i.volumeInfo||{}).find(v=>v.title);
