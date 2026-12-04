@@ -274,7 +274,7 @@ body.dragmode{user-select:none;cursor:grabbing}body.dragmode *{cursor:grabbing!i
 .up input{position:absolute;width:1px;height:1px;opacity:0}
 .isbnrow{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}.isbnrow input{flex:1;min-width:140px;min-height:38px;border-radius:6px;border:1px solid var(--line);background:light-dark(#fffaf0,#1a1712);color:var(--pink);padding:0 10px;font-size:16px}
 .scan{position:fixed;inset:0;z-index:30;background:#050806f2;display:grid;place-items:center;padding:14px}.scanbox{width:min(480px,100%);display:grid;gap:12px;justify-items:center;color:#efe4cb;text-align:center}
-.scanbox p{margin:0;font-size:15px}.scanctl{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;width:100%}.scanctl label{display:flex;gap:10px;align-items:center;flex:1;min-width:200px}.scanctl label[hidden],.scanctl button[hidden]{display:none}.scanctl input{flex:1;accent-color:#d6a849;height:32px}#reader{width:100%;border-radius:10px;overflow:hidden;background:#000;min-height:240px}#reader video{width:100%!important;display:block}
+.scanbox p{margin:0;font-size:15px}.scanctl{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;width:100%}.scanctl label{display:flex;gap:10px;align-items:center;flex:1;min-width:200px}.scanctl label[hidden],.scanctl button[hidden]{display:none}.scanctl input{flex:1;accent-color:#d6a849;height:32px}#shotl{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px}#shotmsg{font-size:14px;color:#e8d6ae}#reader{width:100%;border-radius:10px;overflow:hidden;background:#000;min-height:240px}#reader video{width:100%!important;display:block}
 .picks{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.picks:empty{display:none}.picks button{padding:0;border:2px solid transparent;border-radius:4px;background:none;cursor:pointer;width:48px;height:72px;overflow:hidden}.picks button[aria-pressed=true]{border-color:var(--brass)}.picks img{width:100%;height:100%;object-fit:cover;display:block}
 .flip{perspective:1200px;cursor:pointer;outline:none}.flipin{position:relative;transition:transform .7s cubic-bezier(.3,.7,.2,1);transform-style:preserve-3d}
 .flip.turned .flipin{transform:rotateY(180deg)}
@@ -732,11 +732,27 @@ async function byIsbn(raw){const isbn=toIsbn13(raw),r={isbn,title:'',author:'',c
   return r}
 let scanLib=null;
 function loadScanLib(){return scanLib||(scanLib=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';sc.onload=()=>ok(window.Html5Qrcode);sc.onerror=()=>{scanLib=null;no()};document.head.appendChild(sc)}))}
-async function scanIsbn(){const ov=document.createElement('div');ov.className='scan';ov.innerHTML='<div class="scanbox"><p>Halte das Handy ca. 20–30 cm weg und zoome auf den Strichcode. Antippen stellt scharf.</p><div id="reader"></div><div class="scanctl"><label id="zoomw" hidden>Zoom <input type="range" id="zoom" step="0.1"></label><button type="button" class="btn small ghost" id="torch" hidden>Licht</button></div><button type="button" class="btn small ghost" id="scanx">Abbrechen</button></div>';document.body.appendChild(ov);
+async function decodePhoto(file){
+  const fm=[Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.UPC_A];
+  let img;try{img=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(_){img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(file)}).catch(()=>null)}
+  if(!img)return '';const W=img.width,Hh=img.height;
+  const crops=[[0,0,W,Hh],[0,Hh*.2,W,Hh*.6],[W*.1,Hh*.3,W*.8,Hh*.4],[0,Hh*.1,W,Hh*.4],[0,Hh*.5,W,Hh*.4]];
+  const nat='BarcodeDetector' in window?await BarcodeDetector.getSupportedFormats().then(f=>f.includes('ean_13')?new BarcodeDetector({formats:['ean_13']}):null).catch(()=>null):null;
+  const el=document.createElement('div');el.id='rdtmp';el.style.cssText='position:fixed;left:-9999px;width:300px;height:300px';document.body.appendChild(el);
+  const H=await loadScanLib(),q=new H('rdtmp',{formatsToSupport:fm,verbose:false});
+  try{for(const max of [1400,2200,900])for(const [x,y,w,h] of crops){const k=Math.min(1,max/Math.max(w,h)),cv=document.createElement('canvas');cv.width=Math.round(w*k);cv.height=Math.round(h*k);
+      const g=cv.getContext('2d');g.filter='grayscale(1) contrast(1.4)';g.drawImage(img,x,y,w,h,0,0,cv.width,cv.height);
+      if(nat){const r=await nat.detect(cv).catch(()=>[]);for(const b of r){const c=String(b.rawValue).replace(/\D/g,'');if(isbnOk(c))return c}}
+      const blob=await new Promise(ok=>cv.toBlob(ok,'image/jpeg',.92));if(!blob)continue;
+      try{const t=await q.scanFile(new File([blob],'s.jpg',{type:'image/jpeg'}),false),c=String(t).replace(/\D/g,'');if(isbnOk(c))return c}catch(_){}}
+    return ''}finally{try{q.clear()}catch(_){}el.remove()}}
+async function scanIsbn(){const ov=document.createElement('div');ov.className='scan';ov.innerHTML='<div class="scanbox"><p>Strichcode in den Rahmen halten, etwa 15–25 cm entfernt. Bleibt das Bild unscharf, nimm einfach ein Foto auf – dabei stellt die Handykamera selbst scharf.</p><div id="reader"></div><div class="scanctl"><label id="zoomw" hidden>Zoom <input type="range" id="zoom" step="0.1"></label><button type="button" class="btn small ghost" id="torch" hidden>Licht</button></div><label class="btn small" id="shotl">Foto aufnehmen<input type="file" id="shot" accept="image/*" capture="environment" hidden></label><p id="shotmsg" hidden></p><button type="button" class="btn small ghost" id="scanx">Abbrechen</button></div>';document.body.appendChild(ov);
   let qr=null;const done=v=>{try{qr&&qr.stop().catch(()=>{})}catch(_){}ov.remove();return v};
   return new Promise(async res=>{$('#scanx').onclick=()=>res(done(''));
+    $('#shot').onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const m=$('#shotmsg');m.hidden=false;m.textContent='Foto wird gelesen …';try{qr&&qr.isScanning&&await qr.stop()}catch(_){}qr=null;
+      const c=await decodePhoto(f);if(c){try{navigator.vibrate&&navigator.vibrate(40)}catch(_){}res(done(c))}else{m.textContent='Kein Strichcode erkannt. Versuch es mit mehr Licht und etwas mehr Abstand – der Strichcode sollte gut die Hälfte des Fotos ausfüllen.';e.target.value=''}};
     try{const H=await loadScanLib();qr=new H('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.UPC_A],experimentalFeatures:{useBarCodeDetectorIfSupported:true},verbose:false});
-      await qr.start({facingMode:'environment'},{fps:15,qrbox:(w,h)=>({width:Math.min(320,w*.88),height:Math.min(160,h*.5)}),videoConstraints:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080},advanced:[{focusMode:'continuous'}]}},t=>{const c=String(t).replace(/\D/g,'');if(isbnOk(c)){try{navigator.vibrate&&navigator.vibrate(40)}catch(_){}res(done(c))}},()=>{})}
+      await qr.start({facingMode:'environment'},{fps:15,qrbox:(w,h)=>({width:Math.round(w*.9),height:Math.round(Math.min(h*.45,w*.5))}),disableFlip:true,videoConstraints:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080},advanced:[{focusMode:'continuous'}]}},t=>{const c=String(t).replace(/\D/g,'');if(isbnOk(c)){try{navigator.vibrate&&navigator.vibrate(40)}catch(_){}res(done(c))}},()=>{})}
     catch(e){toast('Kamera nicht verfügbar – du kannst die ISBN auch eintippen.');return res(done(''))}
     try{const caps=qr.getRunningTrackCapabilities?qr.getRunningTrackCapabilities():{},ap=c=>qr.applyVideoConstraints({advanced:[c]}).catch(()=>{});
       if((caps.focusMode||[]).includes('continuous'))ap({focusMode:'continuous'});
