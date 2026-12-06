@@ -513,8 +513,8 @@ function plaque(p,tag,extra){const bs=booksOf(p.id),o=owned(bs),sub=bs.filter(b=
 function miniCase(p,o){
   const ord=Array.isArray(p.order)&&p.order.length?'eigen':'neu';
   const list=o.slice().sort(cmp(ord,p)).map(b=>({b,d:dims(b),c:false}));
-  const rows=packRows(p,list,640).slice(0,3);
-  return rows.map(r=>`<div class="row">${r.map(x=>x.k?`<span class="dw">${DECO[x.k](1)}</span>`:spine(x.s,true)).join('')}</div>`).join('<div class="plank"></div>')}
+  const rows=packRows(p,list,640,true).slice(0,3),ps=x=>x.x!==undefined?`position:absolute;bottom:0;left:${(10+x.x).toFixed(1)}px;`:'';
+  return rows.map(r=>`<div class="row">${r.map(x=>x.k?`<span class="dw" style="${ps(x)}">${DECO[x.k](1)}</span>`:spine(x.s,true).replace('style="','style="'+ps(x))).join('')}</div>`).join('<div class="plank"></div>')}
 /* Ansichten */
 function render(){
   const a=document.activeElement,focusQ=a&&a.id==='q',pos=focusQ?a.selectionStart:0,sy=scrollY;
@@ -611,7 +611,23 @@ function shelves(pid){
 }
 function spine({b,d,c},still){const cc=col(b),tg=still?'span':'button';
   return `<${tg} class="sp g-${gk(b)} v${d.v}${b.status==='wunsch'?' wish':''}" data-b="${esc(b.id)}" data-tok="${esc(b.id)}" style="--c:${cc};--t:${txt(cc)};--g:${glyph(b)};--h:${d.h}px;--w:${d.w}px;--fs:${d.fs}px" title="${esc(b.title)}${b.author?' – '+esc(b.author):''}"><span class="in"><span class="au">${esc(String(b.author||'').split(' ').pop())}</span><span class="st">${esc(b.title)}</span></span>${b.status==='ungelesen'?'<i class="slip"></i>':''}${c?'<i class="rib"></i>':''}</${tg}>`}
-function packRows(p,list,cW){
+const freeOn=()=>sort==='eigen'&&!q&&!gf&&!yf&&filter==='alle';
+function packFree(p,list,cW){
+  const S=p.spots,W=cW-44,items=[...list.map(x=>({s:x,w:x.d.w+2,t:x.b.id})),...decoOf(p).map(k=>({k,w:decoW[k]+4,t:'~'+k}))];
+  const rows=[],ok=v=>v&&Number.isInteger(v.r)&&v.r>=0&&v.r<60&&Number.isFinite(v.x),loose=[];
+  const R=r=>{while(rows.length<=r)rows.push([]);return rows[r]};
+  for(const it of items){const v=S[it.t];if(ok(v)){it.x=Math.max(0,v.x);R(v.r).push(it)}else loose.push(it)}
+  const end=r=>R(r).reduce((m,it)=>Math.max(m,it.x+it.w),0);
+  for(const it of loose){let r=0;while(end(r)+it.w>W&&r<59)r++;it.x=end(r);R(r).push(it)}
+  for(let r=0;r<rows.length;r++){const a=rows[r].sort((u,v)=>u.x-v.x);
+    for(let i=0;i<a.length;i++)a[i].x=Math.max(a[i].x,i?a[i-1].x+a[i-1].w:0);
+    for(let i=a.length-1;i>=0;i--)a[i].x=Math.max(0,Math.min(a[i].x,(i<a.length-1?a[i+1].x:W)-a[i].w));
+    for(let i=0;i<a.length;i++)a[i].x=Math.max(a[i].x,i?a[i-1].x+a[i-1].w:0);
+    const over=a.filter(it=>it.x+it.w>W+1);if(over.length){rows[r]=a.filter(it=>!over.includes(it));R(r+1).unshift(...over.map(it=>({...it,x:0})))}}
+  while(!rows.length||rows.length%3)rows.push([]);
+  return rows}
+function packRows(p,list,cW,free){
+  if((free===undefined?freeOn():free)&&p.spots&&typeof p.spots==='object')return packFree(p,list,cW);
   const dl=decoOf(p),dp=p.decoPos&&typeof p.decoPos==='object'?p.decoPos:{};
   const asg=dl.map((k,o)=>{const v=dp[k],ok=v&&Number.isInteger(v.r)&&v.r>=0&&v.r<60;return{k,o,r:ok?v.r:o%3,i:ok&&Number.isInteger(v.i)?v.i:null,w:decoW[k]+4}});
   const reserve=r=>asg.filter(a=>a.r===r).reduce((t,a)=>t+a.w,0);
@@ -634,7 +650,7 @@ function layout(){
   const cw=Math.ceil((Math.min(nCase,perLine)*(caseW+GAP)-GAP)*z);
   sc.style.setProperty('--cw',(cw+4)+'px');
   const msg=q?'Nichts gefunden.':filter==='wunsch'?'Noch keine Wünsche.':filter==='ungelesen'?'Der SuB ist leer – Zeit für einen Buchladen.':filter==='gelesen'?'Noch nichts ausgelesen.':'Noch leer. Stell das erste Buch ins Regal.';
-  const rowHtml=(r,i)=>{const items=r.map(x=>x.k?`<span class="dw" data-tok="~${x.k}" title="Deko verschieben">${DECO[x.k](1)}</span>`:spine(x.s));
+  const rowHtml=(r,i)=>{const items=r.map(x=>{const st=x.x!==undefined?`position:absolute;bottom:0;left:${(10+x.x).toFixed(1)}px;`:'';return x.k?`<span class="dw" data-tok="~${x.k}" title="Deko verschieben" style="${st}">${DECO[x.k](1)}</span>`:spine(x.s).replace('style="','style="'+st)});
     if(!shelfList.length&&i===0)items.unshift(`<p class="emptyrow">${msg}</p>`);
     return `<div class="row" data-row="${i}">${items.join('')}</div>`};
   let html='';const lines=[];
@@ -672,6 +688,17 @@ async function dropAt(el,x,id){
   if(!el||!el.closest('#shelves'))return;
   const row=el.closest('.row');if(!row)return;
   const p=P[shelfPid];if(!p)return;const {id:_,...rest}=p;
+  if(!q&&!gf&&!yf&&filter==='alle'){
+    const rows=[...document.querySelectorAll('#shelves .row')],dEl=[...document.querySelectorAll(tokEl)].find(v=>v.dataset.tok===id);if(!dEl)return;
+    const rr=row.getBoundingClientRect(),f=rr.height/222||1,pl=10;
+    const S=freeOn()&&p.spots&&typeof p.spots==='object'?{...p.spots}:{};
+    if(!Object.keys(S).length)for(const rw of rows){const b=rw.getBoundingClientRect();for(const t of rw.querySelectorAll('[data-tok]'))S[t.dataset.tok]={r:+rw.dataset.row,x:Math.round((t.getBoundingClientRect().left-b.left)/f-pl)}}
+    const w=dEl.getBoundingClientRect().width/f,W=rr.width/f-2*pl;
+    S[id]={r:+row.dataset.row,x:Math.round(Math.max(0,Math.min(W-w,(x-rr.left)/f-pl-w/2)))};
+    const ids=new Set(booksOf(p.id).map(b=>b.id));for(const k in S)if(k[0]!=='~'&&!ids.has(k))delete S[k];
+    const pos=t=>S[t]?S[t].r*1e5+S[t].x:9e9,ord=booksOf(p.id).sort(cmp(sort||'eigen',p)).map(b=>b.id).sort((a,b)=>pos(a)-pos(b)),dp={};
+    for(const k of decoOf(p))if(S['~'+k])dp[k]={r:S['~'+k].r,i:ord.filter(b=>S[b]&&S[b].r===S['~'+k].r&&S[b].x<S['~'+k].x).length};
+    sort='eigen';if(await put('profiles/'+p.id,{...rest,order:ord,decoPos:dp,spots:S}))toast(id[0]==='~'?'Deko umgestellt':'Umgestellt');return}
   const inRow=[...row.querySelectorAll('.sp[data-tok]')].filter(v=>v.dataset.tok!==id);
   const left=inRow.filter(v=>{const r=v.getBoundingClientRect();return r.left+r.width/2<x});
   if(id[0]==='~'){const k=id.slice(1),dp=p.decoPos&&typeof p.decoPos==='object'?{...p.decoPos}:{};dp[k]={r:+row.dataset.row,i:left.length};
