@@ -200,7 +200,7 @@ button.sp:hover,button.sp:focus-visible{transform:translateY(-8px)}
 .empty-p{color:#d8c7a2;font-style:italic}
 .back{all:unset;cursor:pointer;color:#d8c7a2;font-size:14px;min-height:36px;display:inline-flex;align-items:center}
 .ph{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
-.acts{display:flex;flex-wrap:wrap;gap:10px}
+.acts{display:flex;flex-wrap:wrap;gap:10px}.acts a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;flex:1 1 100%}.acts:has(a.btn){justify-content:flex-end}
 .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:16px}
 .tabs{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:10px;background:#0000004a;border:1px solid #d6a84933}
 .tab{min-height:40px;padding:0 14px;border-radius:7px;border:0;background:transparent;color:var(--on);cursor:pointer;font-weight:700}
@@ -426,6 +426,7 @@ const cover=b=>`<div class="cv">${okid(b.cover)?`<img src="${esc(b.cover)}" alt=
 document.addEventListener('error',e=>{const i=e.target;if(i.tagName==='IMG'&&i.closest('.cv')){const b=cur||B[$('#dlg').dataset.id];if(b)i.closest('.cv').outerHTML=`<div class="cv">${genCover(b)}</div>`}},true);
 
 /* Speicher */
+function thaliaUrl(b){const i=String(b.isbn||'').replace(/[^0-9Xx]/g,'');return 'https://www.thalia.de/suche?sq='+encodeURIComponent(i.length===13||i.length===10?i:[b.title,b.author].filter(Boolean).join(' '))}
 async function put(path,data){
   if(!db){const [c,id]=path.split('/');(c==='books'?B:P)[id]={...data,id};dataVer++;render();return true}
   try{await db.doc(path).set(data);return true}catch(e){fail(e);return false}
@@ -726,7 +727,7 @@ function viewBook(id){
    <div class="meta2"><span>Genre</span><div>${GEN[gk(b)].n}</div><span>Steht bei</span><div>${ST[b.status]||''}</div>${b.status==='gelesen'&&fmtDate(b.readAt)?`<span>Gelesen am</span><div>${fmtDate(b.readAt)}</div>`:''}<span>Bewertung</span><div>${icons(b.stars||0,STAR,'Sternen')}</div><span>Spice</span><div>${icons(b.spice||0,CHILI,'Chilis')}</div></div>
    ${b.note?`<p class="notep">${esc(b.note)}</p>`:''}${also(b)}</div></div>
    <div class="row2"><div class="acts">${canCopy?`<button class="btn small" data-copy="ungelesen">Hab ich auch</button><button class="btn small ghost" data-copy="wunsch">Auf meine Wunschliste</button>`:''}</div>
-   <div class="acts"><button class="btn small ghost" data-act="close">Schließen</button><button class="btn small" data-edit="${esc(b.id)}">Bearbeiten</button></div></div>`);
+   <div class="acts"><a class="btn small ghost" href="${thaliaUrl(b)}" target="_blank" rel="noopener">Bei Thalia ansehen</a><button class="btn small ghost" data-act="close">Schließen</button><button class="btn small" data-edit="${esc(b.id)}">Bearbeiten</button></div></div>`);
   $('#dlg').dataset.id=id;
   if(((!okid(b.cover)&&!b.noAuto)||!b.blurb||!isDe(b.blurb))&&!tried.has(id)){tried.add(id);findInfo(b.title,b.author).then(inf=>{const bb=B[id];if(!bb)return;const upd={};if(inf.cover&&!okid(bb.cover)&&!bb.noAuto)upd.cover=inf.cover;if(inf.desc&&(!bb.blurb||!isDe(bb.blurb)))upd.blurb=inf.desc;if(!Object.keys(upd).length)return;const {id:_,...rest}=bb;put('books/'+id,{...rest,...upd});if($('#dlg').dataset.id===id&&!$('#ov').hidden&&!$('#bf')){const t=$('#dlg .flip')?.classList.contains('turned');const w=$('#dlg .flip')?.parentElement;if(w){w.innerHTML=book3d({...bb,...upd});if(t){$('#dlg .flip').classList.add('turned')}}}})}
 }
